@@ -72,6 +72,20 @@
             <div id="picture" hidden>
               <img id="base" alt="当前步骤截图" draggable="false" />
               <svg id="overlay" xmlns="http://www.w3.org/2000/svg" aria-label="截图标注画布"></svg>
+              <div id="selection" hidden>
+                <button id="removeMark" aria-label="删除标注"><i data-icon="close"></i></button>
+                <button id="resizeRing" title="拖动缩放红圈" aria-label="拖动缩放红圈"></button>
+              </div>
+              <textarea
+                id="labelText"
+                hidden
+                rows="1"
+                maxlength="120"
+                placeholder="输入文字"
+                aria-label="标注文字"
+                autocomplete="off"
+                spellcheck="false"
+              ></textarea>
             </div>
           </div>
           <div id="loading" role="status">正在载入截图…</div>
@@ -123,6 +137,16 @@
             <h3>图片标注</h3>
             <button id="restore" class="link" hidden>还原裁剪</button>
           </div>
+          <div class="mark">
+            <i class="dot" data-icon="target"></i><span>点击红圈</span>
+            <button id="resetPoint" class="link">归位</button>
+            <button id="toggleRing" aria-label="移除红圈"></button>
+          </div>
+          <div class="row" id="ringControl">
+            <label for="ringSize">大小</label>
+            <input id="ringSize" type="range" min="50" max="300" step="5" aria-label="红圈大小" />
+            <output for="ringSize" id="ringValue"></output>
+          </div>
           <div id="marks"></div>
           <div id="dimensions"></div>
         </div>
@@ -131,23 +155,6 @@
         </div>
       </aside>
     </main>
-    <dialog id="textDialog">
-      <form id="textForm">
-        <h2>文字标注</h2>
-        <textarea
-          id="labelText"
-          rows="3"
-          maxlength="120"
-          placeholder="输入标注文字"
-          aria-label="标注文字"
-          required
-        ></textarea>
-        <div class="actions">
-          <button type="button" id="cancelText">取消</button
-          ><button class="primary" type="submit">确定</button>
-        </div>
-      </form>
-    </dialog>
     <div id="notice" role="status" hidden></div>
     <section id="done" hidden>
       <i data-icon="check"></i>

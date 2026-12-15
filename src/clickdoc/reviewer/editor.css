@@ -415,8 +415,8 @@ button[aria-pressed='true']:hover {
   cursor: crosshair;
   stroke: none;
 }
-#overlay[data-tool='move'] {
-  cursor: move;
+#overlay[data-mode='move'] {
+  cursor: default;
 }
 #loading,
 #cropBar,
@@ -557,21 +557,107 @@ fieldset {
     14px/1.8 ui-monospace,
     monospace;
 }
-dialog {
-  color: var(--ink);
-  border: 0;
-  border-radius: 13px;
-  padding: 24px;
-  width: min(400px, 90vw);
+#overlay[data-mode='text'] {
+  cursor: text;
 }
-dialog::backdrop {
-  background: #162a2477;
+#overlay[data-mode='move'].over-ring {
+  cursor: grab;
 }
-dialog textarea {
-  margin: 18px 0;
+#overlay.drag-ring {
+  cursor: grabbing;
 }
-dialog .actions {
-  justify-content: flex-end;
+#selection {
+  position: absolute;
+  border-radius: 4px;
+  outline: 1px solid #168467;
+  box-shadow: 0 0 0 2px #fff9;
+  pointer-events: none;
+}
+#selection button {
+  position: absolute;
+  pointer-events: auto;
+  transform: translate(50%, -50%);
+  right: 0;
+  top: 0;
+  min-height: 0;
+  padding: 0;
+  width: 21px;
+  height: 21px;
+  border-radius: 50%;
+  background: white;
+  border: 1px solid #c0d2cc;
+  color: #25453e;
+  box-shadow: 0 1px 5px #143c3338;
+}
+#removeMark svg {
+  stroke-width: 2.5;
+  width: 15px;
+  height: 15px;
+}
+#removeMark:hover {
+  color: white;
+  background: var(--red);
+  border-color: white;
+}
+#selection #resizeRing {
+  top: 100%;
+  width: 14px;
+  height: 14px;
+  border-radius: 4px;
+  border: 2px solid white;
+  background: #08765a;
+  cursor: nwse-resize;
+  touch-action: none;
+}
+#resizeRing::after {
+  content: '';
+  position: absolute;
+  inset: -6px;
+}
+#ringControl {
+  gap: 10px;
+  font-size: 12px;
+  color: var(--muted);
+  padding: 0 6px 6px 26px;
+}
+#ringControl label,
+#ringControl input {
+  padding: 0;
+  margin: 0;
+  white-space: nowrap;
+}
+#ringSize {
+  flex: 1;
+  accent-color: var(--green);
+  cursor: pointer;
+}
+#ringValue {
+  min-width: 4ch;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+#labelText {
+  position: absolute;
+  resize: none;
+  min-height: 0;
+  padding: 5px 8px;
+  border-radius: 5px;
+  border: 1px solid #16775c;
+  outline: 1px solid white;
+  background: transparent;
+  box-shadow: 0 2px 7px #0d302c2b;
+  color: #083f34;
+  text-shadow:
+    0 0 2px white,
+    0 0 4px white,
+    1px 1px 1px white,
+    -1px -1px 1px white;
+  line-height: 1.35;
+  font-weight: 600;
+  user-select: text;
+}
+#labelText::placeholder {
+  color: #46635c;
 }
 #done {
   margin: 12vh auto;

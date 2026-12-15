@@ -24,13 +24,21 @@ def _font(size: int):
 
 
 def annotate_click(
-    image: Image.Image, rel_x: float, rel_y: float, step_num: int, *, scale: float = 1.0
+    image: Image.Image,
+    rel_x: float,
+    rel_y: float,
+    step_num: int,
+    *,
+    scale: float = 1.0,
+    ring_percent: int = 100,
 ) -> Image.Image:
     """Return a marked copy. Coordinates are screenshot pixels, scale is pixels per point."""
+    if not 50 <= ring_percent <= 300:
+        raise ValueError("ring_percent must be between 50 and 300")
     if step_num < 1 or scale <= 0:
         raise ValueError("step_num and scale must be positive")
     text = str(step_num)
-    r = round(20 * scale)
+    r = round(20 * scale * ring_percent / 100)
     badge = ceil((14 + max(0, len(text) - 2) * 4) * scale)
     x, y = round(rel_x), round(rel_y)
 

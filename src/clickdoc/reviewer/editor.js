@@ -31,12 +31,12 @@ const icon = (name) =>
   '/></svg>';
 $$('[data-icon]').forEach((i) => (i.innerHTML = icon(i.dataset.icon)));
 const tools = {
-  move: '点击或拖动定位红圈',
+  move: '拖动红圈移位，拖右下角缩放',
   crop: '拖出需要保留的区域',
   mask: '拖出实心遮挡区域',
   arrow: '从箭尾拖到箭头位置',
   rect: '拖出矩形边框',
-  text: '点选文字起始位置',
+  text: '在图上点击输入文字',
 };
 const labels = { mask: '打码', arrow: '箭头', rect: '矩形', text: '文字' };
 const list = $('#list'),
@@ -60,8 +60,6 @@ const checked = new Set(),
 let group = null,
   gesture = null,
   crop = null,
-  labelPoint = null,
-  editingText = null,
   timer,
   previewTimer,
   previewToken = 0;
@@ -94,13 +92,13 @@ async function post(route, body, signal) {
 // Keep only the current blobs. When history or selection changes, late responses
 // must never overwrite newer images (especially a recently redacted step).
 const requests = new Map();
-function release(img) {
+function release(img, keepFrame = false) {
   const req = requests.get(img);
   if (!req) return;
   req.controller.abort();
   if (req.url) URL.revokeObjectURL(req.url);
   requests.delete(img);
-  img.removeAttribute('src');
+  if (!keepFrame) img.removeAttribute('src');
 }
 function paint(img, s, number, mode) {
   const key = JSON.stringify([
@@ -108,17 +106,21 @@ function paint(img, s, number, mode) {
     mode,
     mode === 'editor' ? 0 : number,
     mode === 'editor' ? null : s.point,
-    s.edits,
+    mode === 'editor' ? [s.edits.crop, s.edits.marks] : s.edits,
   ]);
   if (requests.get(img)?.key === key) return;
-  release(img);
+  // While replacing an existing text label, leave the decoded screenshot
+  // under the input until the version without its old lettering arrives.
+  const replacingLabel = mode === 'editor' && !!writing && picture.style.visibility === 'visible';
+  release(img, replacingLabel);
   const req = { key, controller: new AbortController() };
   requests.set(img, req);
   const editor = mode === 'editor';
   if (editor) {
     // Preserve the scroll position of a zoomed image while edits are rendered.
-    picture.style.visibility = 'hidden';
-    $('#loading').hidden = false;
+    labelBoxes = {};
+    if (!replacingLabel) picture.style.visibility = 'hidden';
+    $('#loading').hidden = replacingLabel;
     $('#loading').textContent = '正在载入截图…';
   }
   async function load() {
@@ -130,6 +132,7 @@ function paint(img, s, number, mode) {
     await img.decode();
     if (requests.get(img) !== req) return;
     if (editor) {
+      labelBoxes = JSON.parse(r.headers.get('X-Label-Boxes') || '{}');
       $('#loading').hidden = true;
       picture.hidden = false;
       picture.style.visibility = 'visible';
@@ -139,7 +142,10 @@ function paint(img, s, number, mode) {
   load().catch((err) => {
     if (requests.get(img) !== req) return;
     release(img);
-    if (editor) $('#loading').textContent = '截图加载失败';
+    if (editor) {
+      $('#loading').textContent = '截图加载失败';
+      $('#loading').hidden = false;
+    }
     message(err.message, true);
   });
 }
@@ -399,16 +405,227 @@ $$('[data-view]').forEach(
       if (step().view !== el.dataset.view) change(() => (step().view = el.dataset.view));
     }),
 );
+// The screenshot owns all exported pixels. The selection, resize handle and
+// inline input are separate DOM controls, positioned in original image pixels.
+const selection = $('#selection');
+const input = $('#labelText');
+const slider = $('#ringSize');
+const RING = -1;
+let selected = null,
+  hovered = null,
+  ringBounds,
+  labelBoxes = {},
+  writing = null;
+
+function markBox(id) {
+  if (id === RING) return ringBounds;
+  const mark = step().edits.marks[id];
+  if (mark.kind === 'text') return labelBoxes[id];
+  if (mark.kind === 'arrow') return boxOf(mark.points.slice(0, 2), mark.points.slice(2));
+  return mark.points;
+}
+function hitMark(p) {
+  const [x, y] = p;
+  const tolerance = 5 / factor();
+  if (ringBounds) {
+    const [cx, cy] = step().point;
+    const [bx, by, badge] = badgePosition;
+    if (
+      Math.hypot(x - cx, y - cy) <= ringRadius() + tolerance ||
+      Math.hypot(x - bx, y - by) <= badge + tolerance
+    )
+      return RING;
+  }
+  const marks = step().edits.marks;
+  for (let i = marks.length - 1; i >= 0; i--) {
+    const m = marks[i];
+    if (m.kind === 'arrow') {
+      const [a, b, u, v] = m.points;
+      const dx = u - a,
+        dy = v - b;
+      const t = clamp(((x - a) * dx + (y - b) * dy) / (dx * dx + dy * dy), 0, 1);
+      if (Math.hypot(x - a - t * dx, y - b - t * dy) <= tolerance + 2 * geometry[active].scale) return i;
+    } else {
+      const box = markBox(i);
+      if (box && contains(box, p)) return i;
+    }
+  }
+  return null;
+}
+function frame() {
+  const id = hovered ?? selected;
+  const box = id === null ? null : markBox(id);
+  selection.hidden = true;
+  if (
+    !box ||
+    writing ||
+    crop ||
+    tool === 'crop' ||
+    (gesture && !['move', 'resize'].includes(gesture.kind))
+  )
+    return;
+  const [l, t, r, b] = bounds(step()),
+    f = factor();
+  const [x, y, u, v] = box;
+  if (!f || x >= r || y >= b || u <= l || v <= t) return;
+  const left = Math.max(0, (x - l) * f - 5),
+    top = Math.max(0, (y - t) * f - 5);
+  const right = Math.min((r - l) * f, (u - l) * f + 5),
+    bottom = Math.min((b - t) * f, (v - t) * f + 5);
+  Object.assign(selection.style, {
+    left: left + 'px',
+    top: top + 'px',
+    width: right - left + 'px',
+    height: Math.max(28, bottom - top) + 'px',
+  });
+  selection.hidden = false;
+  $('#resizeRing').hidden = id !== RING;
+  const label = id === RING ? '红圈' : labels[step().edits.marks[id].kind];
+  $('#removeMark').setAttribute('aria-label', '删除' + label);
+}
+function selectMark(id) {
+  hovered = null;
+  selected = id;
+  frame();
+}
+function deleteMark(id) {
+  if (id === RING) {
+    change(() => (step().edits.ring = 0));
+    message('已移除红圈和编号，可在右侧恢复');
+  } else if (id !== null) change(() => step().edits.marks.splice(id, 1));
+}
+$('#removeMark').onclick = () => deleteMark(hovered ?? selected);
+function showSize(percent) {
+  slider.value = percent;
+  $('#ringValue').value = percent + '%';
+}
+$('#toggleRing').onclick = () => {
+  if (step().edits.ring) deleteMark(RING);
+  else {
+    change(() => (step().edits.ring = 100));
+    selectTool('move');
+    selectMark(RING);
+  }
+};
+slider.oninput = () => {
+  remember('ringSize');
+  step().edits.ring = slider.valueAsNumber;
+  showSize(step().edits.ring);
+  if (preview) scheduleDocument();
+  else {
+    selectTool('move');
+    selectMark(RING);
+  }
+};
+slider.onchange = () => {
+  group = null;
+  renderList();
+};
+$('#resizeRing').onpointerdown = (e) => {
+  if (e.button !== 0 || busy || gesture) return;
+  e.preventDefault();
+  selectTool('move');
+  selectMark(RING);
+  overlay.setPointerCapture(e.pointerId);
+  gesture = {
+    kind: 'resize',
+    pointer: e.pointerId,
+    x: e.clientX,
+    y: e.clientY,
+    size: step().edits.ring,
+  };
+};
+
+function positionInput() {
+  if (!writing) return;
+  const [l, t] = bounds(step()),
+    f = factor();
+  const [x, y] = writing.anchor;
+  const w = picture.clientWidth,
+    h = picture.clientHeight;
+  const font = clamp(18 * geometry[active].scale * f, 15, 42);
+  input.style.fontSize = font + 'px';
+  const count = Math.max(...input.value.split('\n').map((line) => Array.from(line).length));
+  const width = Math.min(w, Math.max(150, (count + 1) * font + 20));
+  input.style.width = width + 'px';
+  input.style.height = '0';
+  const height = Math.min(h, input.scrollHeight + 2);
+  Object.assign(input.style, {
+    left: clamp((x - l) * f, 0, w - width) + 'px',
+    top: clamp((y - t) * f, 0, h - height) + 'px',
+    height: height + 'px',
+  });
+}
+function beginText(point, id = null) {
+  if (preview) togglePreview();
+  selectTool('text');
+  const s = step(),
+    mark = s.edits.marks[id];
+  writing = { point, id, anchor: labelBoxes[id] || point };
+  input.value = mark?.text || '';
+  input.hidden = false;
+  // Hide the original lettering while typing without altering its undo history.
+  if (mark) {
+    const edits = { ...s.edits, marks: s.edits.marks.filter((_, i) => i !== id) };
+    paint($('#base'), { ...s, edits }, index() + 1, 'editor');
+  }
+  positionInput();
+  input.focus();
+  input.select();
+  $('#tip').textContent = '回车完成 · Shift + 回车换行 · Esc 取消';
+}
+function finishText(cancel = false) {
+  if (!writing) return;
+  const { point, id } = writing;
+  writing = null;
+  const text = input.value.trim();
+  input.hidden = true;
+  selectTool('move');
+  if (cancel || !text || (id !== null && step().edits.marks[id].text === text)) {
+    if (id !== null) refresh();
+    return;
+  }
+  if (id === null) addMark({ kind: 'text', points: point, text });
+  else {
+    change(() => (step().edits.marks[id].text = text));
+    selectMark(id);
+  }
+}
+input.oninput = positionInput;
+input.onblur = () => finishText();
+input.onkeydown = (e) => {
+  e.stopPropagation();
+  if (e.isComposing || e.keyCode === 229) return;
+  if (e.key === 'Escape' || (e.key === 'Enter' && !e.shiftKey)) {
+    e.preventDefault();
+    finishText(e.key === 'Escape');
+  }
+};
+// Some browsers don't focus buttons on click. Commit before a save, navigation
+// or a tool change, even there.
+document.addEventListener(
+  'pointerdown',
+  (e) => {
+    if (writing && e.target !== input) {
+      finishText();
+      if (overlay.contains(e.target)) e.stopPropagation();
+    }
+  },
+  true,
+);
+
 function renderMarks() {
   const s = step(),
     box = bounds(s);
   $('#restore').hidden = !s.edits.crop;
   $('#dimensions').textContent = box[2] - box[0] + ' × ' + (box[3] - box[1]) + ' px';
   const marks = $('#marks');
-  marks.innerHTML =
-    '<div class="mark"><i class="dot">' +
-    icon('target') +
-    '</i><span>点击位置</span><button id="resetPoint" class="link">归位</button></div>';
+  marks.replaceChildren();
+  const visible = !!s.edits.ring;
+  $('#toggleRing').innerHTML = visible ? icon('close') : '恢复红圈';
+  $('#toggleRing').setAttribute('aria-label', visible ? '移除红圈' : '恢复红圈');
+  $('#ringControl').hidden = !visible;
+  if (visible) showSize(s.edits.ring);
   const original = geometry[s.id].point;
   const inside = contains(box, original);
   $('#resetPoint').disabled = !inside || original.every((v, i) => v === s.point[i]);
@@ -423,18 +640,12 @@ function renderMarks() {
     row.title = text;
     const button = row.querySelector('button');
     button.setAttribute('aria-label', '移除' + labels[m.kind]);
-    button.onclick = () => change(() => s.edits.marks.splice(i, 1));
+    button.onclick = () => deleteMark(i);
     if (m.kind === 'text') {
       const edit = document.createElement('button');
       edit.setAttribute('aria-label', '修改标注文字');
       edit.innerHTML = icon('pen');
-      edit.onclick = () => {
-        editingText = i;
-        labelPoint = m.points;
-        $('#labelText').value = m.text;
-        $('#textDialog').showModal();
-        $('#labelText').focus();
-      };
+      edit.onclick = () => beginText(m.points, i);
       row.insertBefore(edit, button);
     }
     marks.append(row);
@@ -475,6 +686,7 @@ function layout() {
   $('#percent').textContent = Math.round(factor * 100) + '%';
   $('#minus').disabled = factor <= 0.025;
   $('#plus').disabled = factor >= 4;
+  positionInput();
   draw();
 }
 function magnify(value) {
@@ -524,15 +736,44 @@ function shape(tag, attrs, text) {
   if (text !== undefined) el.textContent = text;
   overlay.append(el);
 }
-function draw() {
-  if (!doc || preview) return;
-  overlay.replaceChildren();
+let badgePosition;
+function ringRadius() {
+  const percent = gesture?.kind === 'resize' ? gesture.size : step().edits.ring;
+  return (20 * geometry[active].scale * percent) / 100;
+}
+const red = '#ed2436';
+function drawRing() {
+  ringBounds = null;
   const s = step(),
-    scale = geometry[s.id].scale,
+    scale = geometry[active].scale,
     n = index() + 1;
+  if (!s.edits.ring) return;
   const [l, t, r, b] = bounds(s);
-  const [x, y] = gesture?.kind === 'move' ? gesture.end : s.point;
-  const radius = 20 * scale,
+  const [x, y] = gesture?.point || s.point;
+  if (gesture?.point) {
+    // Anchor the drag to its start; these guides never go into the PNG.
+    const [cx, cy] = s.point;
+    shape('line', {
+      x1: cx,
+      y1: cy,
+      x2: x,
+      y2: y,
+      stroke: '#115843',
+      'stroke-width': 1.5,
+      'stroke-dasharray': '4 4',
+      'vector-effect': 'non-scaling-stroke',
+    });
+    shape('circle', {
+      cx,
+      cy,
+      r: 4 / factor(),
+      fill: '#115843',
+      stroke: 'white',
+      'stroke-width': 1.5,
+      'vector-effect': 'non-scaling-stroke',
+    });
+  }
+  const radius = ringRadius(),
     badge = (14 + Math.max(0, String(n).length - 2) * 4) * scale;
   const offset = (radius + badge) * 0.7,
     margin = badge + 3 * scale;
@@ -544,7 +785,13 @@ function draw() {
   }
   const bx = place(x, l, r, 1),
     by = place(y, t, b, -1);
-  const red = '#ed2436';
+  badgePosition = [bx, by, badge];
+  ringBounds = [
+    Math.min(x - radius, bx - badge),
+    Math.min(y - radius, by - badge),
+    Math.max(x + radius, bx + badge),
+    Math.max(y + radius, by + badge),
+  ];
   for (const [color, width] of [
     ['white', 5],
     [red, 3],
@@ -579,7 +826,16 @@ function draw() {
     },
     n,
   );
-  if (!crop && (!gesture || gesture.kind === 'move')) return;
+}
+function draw() {
+  if (!doc || preview) return;
+  overlay.replaceChildren();
+  overlay.classList.toggle('drag-ring', gesture?.kind === 'move');
+  drawRing();
+  frame();
+  if (!crop && (!gesture || ['move', 'resize'].includes(gesture.kind))) return;
+  const [l, t, r, b] = bounds(step());
+  const scale = geometry[active].scale;
   const kind = crop ? 'crop' : gesture.kind;
   const [a, d, u, v] = crop || boxOf(gesture.start, gesture.end);
   if (kind === 'crop') {
@@ -642,6 +898,9 @@ function draw() {
   }
 }
 function clearGesture() {
+  selected = hovered = null;
+  selection.hidden = true;
+  if (gesture?.kind === 'resize') showSize(step().edits.ring);
   gesture = null;
   crop = null;
   $('#cropBar').hidden = true;
@@ -649,45 +908,109 @@ function clearGesture() {
 }
 function selectTool(name) {
   tool = name;
-  overlay.dataset.tool = tool;
+  overlay.dataset.mode = tool;
   $$('[data-tool]').forEach((el) => el.setAttribute('aria-pressed', el.dataset.tool === tool));
   $('#tip').textContent = tools[tool];
   clearGesture();
 }
-$$('[data-tool]').forEach((el) => (el.onclick = () => selectTool(el.dataset.tool)));
+$$('[data-tool]').forEach(
+  (el) =>
+    (el.onclick = () => {
+      const name = el.dataset.tool;
+      selectTool(name);
+      if (name === 'move') {
+        if (!step().edits.ring) change(() => (step().edits.ring = 100));
+        selectMark(RING);
+      }
+    }),
+);
 function addMark(mark) {
   if (step().edits.marks.length >= 100) return message('每步最多添加 100 个标注', true);
   change(() => step().edits.marks.push(mark));
+  selectMark(step().edits.marks.length - 1);
 }
 overlay.onpointerdown = (e) => {
-  if (e.button !== 0 || gesture || busy) return;
+  if (e.button !== 0 || gesture || busy || writing) return;
   const p = locationOf(e);
-  if (tool === 'text') {
-    editingText = null;
-    labelPoint = p;
-    $('#labelText').value = '';
-    $('#textDialog').showModal();
-    $('#labelText').focus();
-    return;
-  }
+  if (tool === 'text' || tool === 'move') {
+    const hit = hitMark(p);
+    if (hit !== null && hit !== RING && step().edits.marks[hit].kind === 'text') {
+      e.preventDefault();
+      beginText(step().edits.marks[hit].points, hit);
+      return;
+    }
+    if (tool === 'text') {
+      e.preventDefault();
+      beginText(p);
+      return;
+    }
+    selectMark(hit);
+    // A click anywhere else must never replace the recorded location.
+    if (hit !== RING) return;
+  } else clearGesture();
   overlay.setPointerCapture(e.pointerId);
-  clearGesture();
-  gesture = { kind: tool, pointer: e.pointerId, start: p, end: p };
+  gesture = { kind: tool, pointer: e.pointerId, start: p, end: p, x: e.clientX, y: e.clientY };
   draw();
 };
+function updateDrag(e) {
+  const dx = e.clientX - gesture.x,
+    dy = e.clientY - gesture.y;
+  if (gesture.kind === 'resize') {
+    const delta = (dx + dy) / 2 / factor() / geometry[active].scale;
+    gesture.size = clamp(step().edits.ring + Math.round(delta) * 5, 50, 300);
+    showSize(gesture.size);
+  } else if (gesture.kind === 'move') {
+    const [x, y] = step().point,
+      [l, t, r, b] = bounds(step());
+    const f = factor();
+    gesture.moved ||= Math.hypot(dx, dy) >= 4;
+    if (gesture.moved)
+      gesture.point = [clamp(x + Math.round(dx / f), l, r - 1), clamp(y + Math.round(dy / f), t, b - 1)];
+  } else gesture.end = locationOf(e);
+}
 overlay.onpointermove = (e) => {
-  if (gesture?.pointer !== e.pointerId) return;
-  gesture.end = locationOf(e);
+  if (!gesture) {
+    if (crop || writing || tool === 'crop') return;
+    const hit = hitMark(locationOf(e));
+    overlay.classList.toggle('over-ring', hit === RING);
+    // Keep the button reachable across the gap from a shape to its corner.
+    if (hit === null && !selection.hidden) {
+      const b = selection.getBoundingClientRect();
+      if (
+        e.clientX >= b.left - 4 &&
+        e.clientX <= b.right + 4 &&
+        e.clientY >= b.top - 4 &&
+        e.clientY <= b.bottom + 4
+      )
+        return;
+    }
+    if (hovered !== hit) {
+      hovered = hit;
+      frame();
+    }
+    return;
+  }
+  if (gesture.pointer !== e.pointerId) return;
+  updateDrag(e);
   draw();
+};
+picture.onpointerleave = () => {
+  if (!gesture && hovered !== null) {
+    hovered = null;
+    frame();
+  }
 };
 overlay.onpointercancel = () => clearGesture();
 overlay.onpointerup = (e) => {
   if (gesture?.pointer !== e.pointerId) return;
-  const { kind, start } = gesture;
-  const end = locationOf(e);
+  updateDrag(e);
+  const { kind, start, end, point, size } = gesture;
   gesture = null;
-  if (kind === 'move') {
-    change(() => (step().point = end));
+  if (kind === 'move' || kind === 'resize') {
+    if (point && point.some((v, i) => v !== step().point[i])) change(() => (step().point = point));
+    else if (size && size !== step().edits.ring) change(() => (step().edits.ring = size));
+    else draw();
+    selectMark(RING);
     return;
   }
   const rect = boxOf(start, end);
@@ -718,18 +1041,9 @@ $('#applyCrop').onclick = () => {
     if (recenter) step().point = [Math.floor((l + r) / 2), Math.floor((t + b) / 2)];
   }, true);
   selectTool('move');
-  if (recenter) message('原点击位置在选区外，红圈已移至中心，可拖动调整');
+  if (recenter) message('原点击位置在选区外，特写中心已移至选区中央');
 };
 $('#cancelCrop').onclick = clearGesture;
-$('#cancelText').onclick = () => $('#textDialog').close();
-$('#textForm').onsubmit = (e) => {
-  e.preventDefault();
-  const text = $('#labelText').value.trim();
-  if (!text) return;
-  $('#textDialog').close();
-  if (editingText !== null) change(() => (step().edits.marks[editingText].text = text));
-  else addMark({ kind: 'text', points: labelPoint, text });
-};
 
 // The server returns the same escaped section markup and Markdown used in export.
 // The shadow root isolates the document stylesheet from the editing controls.
@@ -826,7 +1140,7 @@ $$('[data-format]').forEach(
     }),
 );
 document.addEventListener('keydown', (e) => {
-  if (!doc || busy || e.isComposing || $('#textDialog').open) return;
+  if (!doc || busy || e.isComposing || writing) return;
   if (e.key === 'Escape') {
     if (preview) togglePreview();
     else if (batch) $('#batch').click();
@@ -870,7 +1184,6 @@ $('#save').onclick = async () => {
     $('#done code').textContent = result.output;
     $('#done').hidden = false;
     $('#notice').hidden = true;
-    $('#textDialog').remove();
     past.length = future.length = 0;
     doc = null;
   } catch (err) {
@@ -896,7 +1209,7 @@ async function init() {
       description: '',
       view: data.view,
       point: geometry[id].point.slice(),
-      edits: { crop: null, marks: [] },
+      edits: { crop: null, marks: [], ring: 100 },
     })),
   };
   active = 0;

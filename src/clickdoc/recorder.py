@@ -14,7 +14,7 @@ from time import monotonic
 from PIL import Image, ImageChops, ImageStat
 
 from . import hotkeys
-from .editing import Edits, render
+from .editing import Box, Edits, render
 from .screen import open_screen, read_window
 from .window import Window, active_window
 
@@ -38,9 +38,17 @@ class Capture:
 
     edits: Edits = field(default_factory=Edits)
 
-    def render(self, number: int | None, *, focus: bool = False) -> Image.Image:
+    def render(
+        self,
+        number: int | None,
+        *,
+        focus: bool = False,
+        label_boxes: dict[int, Box] | None = None,
+    ) -> Image.Image:
         with Image.open(self.raw) as source:
-            return render(source, self.edits, self.x, self.y, self.scale, number, focus)
+            return render(
+                source, self.edits, self.x, self.y, self.scale, number, focus, label_boxes
+            )
 
 
 @dataclass

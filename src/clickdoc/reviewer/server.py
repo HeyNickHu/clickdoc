@@ -96,7 +96,7 @@ class Handler(BaseHTTPRequestHandler):
     def log_message(self, *args):
         pass
 
-    def _send(self, body: bytes, mime: str, status: int = 200):
+    def _send(self, body: bytes, mime: str, status: int = 200, *, label_boxes=None):
         try:
             self.send_response(status)
             self.send_header("Content-Type", mime)
@@ -109,6 +109,10 @@ class Handler(BaseHTTPRequestHandler):
                 "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
                 "img-src 'self' data: blob:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'",
             )
+            if label_boxes:
+                self.send_header(
+                    "X-Label-Boxes", json.dumps(label_boxes, separators=(",", ":"))
+                )
             self.end_headers()
             self.wfile.write(body)
         except (BrokenPipeError, ConnectionResetError):
@@ -126,13 +130,16 @@ class Handler(BaseHTTPRequestHandler):
 
     def _png(self, capture, number, mode):
         with self.server.preview_slots:
-            image = capture.render(None if mode == "editor" else number, focus=mode == "focus")
+            boxes = {} if mode == "editor" else None
+            image = capture.render(
+                None if mode == "editor" else number, focus=mode == "focus", label_boxes=boxes
+            )
             if mode in ("thumb", "preview"):
                 size = (360, 220) if mode == "thumb" else (1440, 1200)
                 image.thumbnail(size, Image.Resampling.LANCZOS)
             buf = io.BytesIO()
             image.save(buf, format="PNG", compress_level=1)
-        self._send(buf.getvalue(), "image/png")
+        self._send(buf.getvalue(), "image/png", label_boxes=boxes)
 
     def do_GET(self):
         route = self._route()

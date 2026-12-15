@@ -112,3 +112,41 @@ def test_invalid_edit_rejects_whole_document(captures, change):
     item = {"id": 0, "title": "", "description": "", **change}
     with pytest.raises(ValueError):
         _parse({"title": "Draft", "steps": [item]}, captures)
+
+
+@pytest.mark.parametrize("percent", [0, 50, 100, 200, 300])
+def test_ring_size_in_full_and_focus(tmp_path, percent):
+    raw = tmp_path / "ring.png"
+    image = Image.new("RGB", (1500, 900), "white")
+    image.save(raw)
+    capture = Capture(raw, 750, 450, 2, "")
+    edits = parse_edits({"ring": percent}, image.size)
+    edited = replace(capture, edits=edits)
+    for focus in (False, True):
+        result = edited.render(1, focus=focus)
+        assert result.size == ((960, 540) if focus else image.size)
+        if not percent:
+            assert result.getcolors() == [(result.width * result.height, (255, 255, 255))]
+            continue
+        x, y = result.width // 2, result.height // 2
+        radius = round(40 * percent / 100)
+        assert result.getpixel((x - radius + 3, y))[1] < 75
+        assert result.getpixel((x, y)) == (255, 255, 255)
+        assert result.getpixel((x - radius - 6, y)) == (255, 255, 255)
+    assert capture.edits.ring == 100
+
+
+@pytest.mark.parametrize("bad", [-1, True, 0.1, 49, 301, "100", None])
+def test_invalid_ring_size_rejected(bad):
+    with pytest.raises(ValueError):
+        parse_edits({"ring": bad}, (100, 100))
+
+
+def test_label_hit_box_uses_clamped_coordinates(captures):
+    capture = captures[1]
+    marks = [{"kind": "text", "points": [319, 179], "text": "Two\nlines"}]
+    edited = replace(capture, edits=parse_edits({"marks": marks}, (320, 180)))
+    boxes = {}
+    edited.render(None, label_boxes=boxes)
+    x, y, u, v = boxes[0]
+    assert 0 <= x < 319 and 0 <= y < 179 and (u, v) == (320, 180)

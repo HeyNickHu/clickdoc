@@ -23,6 +23,7 @@ class Mark:
 class Edits:
     crop: Box | None = None
     marks: tuple[Mark, ...] = ()
+    ring: int = 100  # Percentage of the default radius. Zero hides the ring and badge.
 
 
 def parse_edits(data: dict, size: tuple[int, int]) -> Edits:
@@ -65,7 +66,10 @@ def parse_edits(data: dict, size: tuple[int, int]) -> Edits:
             raise ValueError("无效的标注文字")
         text.encode("utf-8")
         marks.append(Mark(kind, points, text))
-    return Edits(crop, tuple(marks))
+    ring = data.get("ring", 100)
+    if type(ring) is not int or (ring != 0 and not 50 <= ring <= 300):
+        raise ValueError("无效的红圈大小")
+    return Edits(crop, tuple(marks), ring)
 
 
 @lru_cache(maxsize=10)
@@ -85,10 +89,15 @@ def _label_font(size):
     return ImageFont.load_default(size=size)
 
 
-def _paint(image: Image.Image, marks: tuple[Mark, ...], scale: float):
+def _paint(
+    image: Image.Image,
+    marks: tuple[Mark, ...],
+    scale: float,
+    label_boxes: dict[int, Box] | None,
+):
     draw = ImageDraw.Draw(image)
     stroke = max(2, round(3 * scale))
-    for mark in marks:
+    for i, mark in enumerate(marks):
         if mark.kind == "text":
             font = _label_font(max(12, round(18 * scale)))
             pad = round(6 * scale)
@@ -97,7 +106,11 @@ def _paint(image: Image.Image, marks: tuple[Mark, ...], scale: float):
             x, y = mark.points
             left = max(0, min(x, image.width - w))
             top = max(0, min(y, image.height - h))
-            draw.rounded_rectangle((left, top, left + w, top + h), radius=pad, fill="#124f41")
+            rect = (left, top, left + w, top + h)
+            if label_boxes is not None:
+                # Hit testing uses Pillow's actual font metrics, including edge clamping.
+                label_boxes[i] = rect
+            draw.rounded_rectangle(rect, radius=pad, fill="#124f41")
             draw.multiline_text(
                 (left + pad - box[0], top + pad - box[1]), mark.text, fill="white", font=font
             )
@@ -129,11 +142,12 @@ def render(
     scale: float,
     number: int | None,
     focus: bool,
+    label_boxes: dict[int, Box] | None = None,
 ) -> Image.Image:
     image = source.convert("RGB")
     image.info.clear()
     if edits.marks:
-        _paint(image, edits.marks, scale)
+        _paint(image, edits.marks, scale, label_boxes)
     if edits.crop:
         left, top, _, _ = edits.crop
         image = image.crop(edits.crop)
@@ -145,6 +159,6 @@ def render(
         top = max(0, min(round(y - height / 2), image.height - height))
         image = image.crop((left, top, left + width, top + height))
         x, y = x - left, y - top
-    if number is None:
+    if number is None or not edits.ring:
         return image
-    return annotate_click(image, x, y, step_num=number, scale=scale)
+    return annotate_click(image, x, y, step_num=number, scale=scale, ring_percent=edits.ring)
