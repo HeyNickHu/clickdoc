@@ -38,9 +38,18 @@ aside{margin:26px 0 16px;font-size:14px;color:var(--muted)}
 #count{font-weight:600;color:var(--ink)}
 #undo{color:var(--green);padding:5px}
 article{display:grid;grid-template-columns:55% 1fr;border:1px solid var(--rule);border-radius:14px;background:white;overflow:hidden;margin-bottom:24px}
-.shot{position:relative;background:#e9eeeb;padding:22px;min-height:260px;cursor:zoom-in}
+.shots{background:#e9eeeb;display:grid;align-content:center;padding:20px;gap:12px;min-width:0}
+.shot{position:relative;cursor:zoom-in;min-width:0}
+.shot[data-focus]{border-top:1px solid #ccd9d2;padding-top:12px}
+.shot[data-focus]:first-child{border:0;padding:0}
+.shot[data-focus] img{max-height:270px}
+.shot:hover img{outline:2px solid #659582}
+.view-label{display:flex;align-items:center;gap:14px}
+.view-label select{font:inherit;color:var(--ink);background:#f8faf8;border:1px solid var(--rule);border-radius:7px;padding:8px;flex:1;min-width:0}
+.view-label select:focus-visible{outline:2px solid var(--green)}
+
 .shot img{display:block;max-width:100%;max-height:400px;border-radius:5px;box-shadow:0 3px 12px #172c2820}
-.shot:hover{background:#dfe8e3}
+
 .edit{padding:24px 28px 28px;min-width:0}
 .meta{margin-bottom:22px;gap:12px}
 .number{font:600 15px ui-monospace,monospace;background:#ffefeb;color:var(--red);padding:5px 9px;border-radius:6px}
@@ -61,7 +70,7 @@ dialog button{padding:6px 12px}
 [hidden]{display:none!important}
 @media(max-width:760px){
   .local{display:none}nav{height:66px}.brand{font-size:20px}.primary{font-size:14px;padding:11px}
-  main{padding:32px 0}article{grid-template-columns:100%}.shot{min-height:140px;padding:14px}.edit{padding:16px}.meta{margin-bottom:8px}
+  main{padding:32px 0}article{grid-template-columns:100%}.shots{padding:14px}.edit{padding:16px}.meta{margin-bottom:8px}
 }
 </style>
 </head>
@@ -82,9 +91,12 @@ dialog button{padding:6px 12px}
 </main>
 <template>
 <article>
-<button class="shot" aria-label="放大截图"><img loading="lazy" alt=""></button>
+<div class="shots"></div>
 <div class="edit">
 <div class="meta"><span class="number"></span><span class="window"></span><button class="remove"><svg viewBox="0 0 24 24"><path d="M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15m-8 4v7m4-7v7"/></svg>删除废图</button></div>
+<div class="view-label"><label>导出画面</label><select>
+<option value="full">完整窗口</option><option value="focus">点击特写</option><option value="both">全图 + 特写</option>
+</select></div>
 <label>步骤标题</label><input autocomplete="off">
 <label>步骤说明</label><textarea rows="3" placeholder="补充操作要点或注意事项（选填）"></textarea>
 </div>
@@ -102,24 +114,49 @@ function message(text, error=false){
   $('#status').textContent=text;
   $('#status').classList.toggle('error',error);
 }
+function renderShots(card){
+  const shots=card.querySelector('.shots'), mode=card.querySelector('select').value;
+  const number=card.dataset.number;
+  shots.replaceChildren();
+  for(const view of mode==='both' ? ['full','focus'] : [mode]){
+    const button=document.createElement('button'), img=new Image();
+    const focus=view==='focus';
+    const path=card.dataset.id+'/'+number+(focus ? '/focus' : '');
+    button.className='shot';
+    if(focus) button.dataset.focus='true';
+    img.alt='第 '+number+' 步'+(focus ? '点击特写' : '完整窗口');
+    img.loading='lazy';
+    img.src='preview/'+path;
+    button.setAttribute('aria-label','放大'+img.alt);
+    button.append(img);
+    button.onclick=()=>{
+      dialog.classList.remove('expanded');
+      $('#zoom').textContent='原始尺寸';
+      $('#zoom').disabled=true;
+      $('#pixels').textContent='加载中…';
+      $('dialog img').src='full/'+path;
+      dialog.showModal();
+    };
+    shots.append(button);
+  }
+}
 function renumber(){
   const count=list.children.length;
   $('#count').textContent=count ? '共 '+count+' 个步骤' : '所有步骤已删除，请撤销删除以继续';
   save.disabled=!count;
   undo.disabled=!deleted.length;
   Array.from(list.children).forEach((card,i)=>{
-    const n=i+1, input=card.querySelector('input'), img=card.querySelector('img');
+    const n=i+1, input=card.querySelector('input');
     card.querySelector('.number').textContent=String(n).padStart(2,'0');
     if(!input.dataset.custom) input.value='Step '+n;
     input.placeholder='Step '+n;
     if(card.dataset.number!==String(n)){
-      img.alt='第 '+n+' 步截图';
-      img.src='preview/'+card.dataset.id+'/'+n;
       card.dataset.number=n;
+      renderShots(card);
     }
   });
 }
-function add(name,id){
+function add(name,id,view){
   const card=$('template').content.firstElementChild.cloneNode(true);
   card.dataset.id=id;
   const win=card.querySelector('.window');
@@ -135,14 +172,9 @@ function add(name,id){
     card.remove();
     renumber();
   };
-  card.querySelector('.shot').onclick=()=>{
-    dialog.classList.remove('expanded');
-    $('#zoom').textContent='原始尺寸';
-    $('#zoom').disabled=true;
-    $('#pixels').textContent='加载中…';
-    $('dialog img').src='full/'+id+'/'+card.dataset.number;
-    dialog.showModal();
-  };
+  const select=card.querySelector('select');
+  select.value=view;
+  select.onchange=()=>renderShots(card);
   list.append(card);
 }
 undo.onclick=()=>{list.insertBefore(...deleted.pop());renumber()};
@@ -167,7 +199,7 @@ save.onclick=async()=>{
   editor.inert=true;
   save.querySelector('span').textContent='正在导出…';
   const steps=Array.from(list.children,card=>({
-    id:Number(card.dataset.id),title:card.querySelector('input').value,
+    id:Number(card.dataset.id),view:card.querySelector('select').value,title:card.querySelector('input').value,
     description:card.querySelector('textarea').value
   }));
   try{
@@ -190,7 +222,7 @@ save.onclick=async()=>{
 };
 fetch('data').then(r=>r.json()).then(data=>{
   $('#title').value=data.title;
-  data.windows.forEach(add);
+  data.windows.forEach((name,id)=>add(name,id,data.view));
   renumber();
   editor.hidden=false;
   message('');

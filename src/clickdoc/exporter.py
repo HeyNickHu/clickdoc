@@ -8,7 +8,7 @@ from html import escape
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from .recorder import Capture
+from .recorder import Capture, View
 
 
 @dataclass(frozen=True)
@@ -16,6 +16,7 @@ class Step:
     capture: Capture
     title: str = ""
     description: str = ""
+    view: View = View.FULL
 
 
 def check_output(output: Path) -> None:
@@ -46,6 +47,7 @@ p {white-space:pre-wrap}
 .shot {display:block;margin-top:1em;cursor:zoom-in;position:relative}
 .shot input {position:absolute;opacity:0;width:1px;height:1px}
 .shot input:focus-visible ~ .frame {outline:3px solid #12664e}
+.detail {font-size:14px;color:#57645f;margin:1.4em 0 0}
 .hint {display:block;text-align:right;color:#12664e;font-size:14px;margin-bottom:.5em}
 .hint::after {content:"查看原始尺寸 ↗"}
 .frame {display:block;overflow:auto;border:1px solid #d5dbd9;border-radius:8px}
@@ -84,22 +86,31 @@ def _write(stage: Path, title: str, steps: list[Step]) -> None:
             name = step.title.strip() or f"Step {number}"
             desc = step.description.strip()
             window = step.capture.window_name
-            path = f"./assets/step_{number:02d}.png"
-            step.capture.render(number).save(stage / path)
             md.write(f"\n## {number}. {_md(name)}\n\n")
             if window:
                 md.write(f"窗口：{_md(window)}\n\n")
             if desc:
                 md.write(f"{_md(desc)}\n\n")
-            md.write(f"![Step {number}]({path})\n")
             page.write(f"<section><h2><b>{number:02d}</b>{escape(name)}</h2>")
             if window:
                 page.write(f"<small>窗口：{escape(window)}</small>")
             if desc:
                 page.write(f"<p>{escape(desc)}</p>")
-            data = base64.b64encode((stage / path).read_bytes()).decode("ascii")
-            image = f'<img alt="{escape(name)}" src="data:image/png;base64,{data}">'
-            page.write(_zoomable(image) + "</section>\n")
+            views = (View.FULL, View.FOCUS) if step.view == View.BOTH else (step.view,)
+            for variant in views:
+                focus = variant == View.FOCUS
+                suffix = "_focus" if focus and step.view == View.BOTH else ""
+                path = f"./assets/step_{number:02d}{suffix}.png"
+                step.capture.render(number, focus=focus).save(stage / path)
+                label = " · 点击特写" if focus else ""
+                if suffix:
+                    md.write("\n**点击特写**\n\n")
+                    page.write('<div class="detail">点击特写</div>')
+                md.write(f"![Step {number}{label}]({path})\n")
+                data = base64.b64encode((stage / path).read_bytes()).decode("ascii")
+                image = f'<img alt="{escape(name)}{label}" src="data:image/png;base64,{data}">'
+                page.write(_zoomable(image))
+            page.write("</section>\n")
         page.write("</main></body></html>\n")
 
 

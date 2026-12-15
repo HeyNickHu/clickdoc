@@ -13,7 +13,7 @@ from pathlib import Path
 from PIL import Image
 
 from ..exporter import Step, export_guide
-from ..recorder import Capture
+from ..recorder import Capture, View
 
 
 def _parse(data: dict, captures: list[Capture]) -> tuple[str, list[Step]]:
@@ -34,14 +34,24 @@ def _parse(data: dict, captures: list[Capture]) -> tuple[str, list[Step]]:
         if type(idx) is not int or not 0 <= idx < len(captures) or idx in seen:
             raise ValueError("步骤无效或重复")
         seen.add(idx)
-        steps.append(Step(captures[idx], field(item, "title"), field(item, "description")))
+        steps.append(
+            Step(
+                captures[idx],
+                field(item, "title"),
+                field(item, "description"),
+                View(item.get("view", "full")),
+            )
+        )
     return title, steps
 
 
 class ReviewServer(ThreadingHTTPServer):
     daemon_threads = False  # Finish reading raw images before the temporary directory closes.
 
-    def __init__(self, output: Path, title: str, captures: list[Capture]):
+    def __init__(
+        self, output: Path, title: str, captures: list[Capture], view: View = View.FULL
+    ):
+        self.view = view
         self.output = output
         self.title = title
         self.captures = captures
@@ -96,16 +106,17 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(
                 {
                     "title": self.server.title,
+                    "view": self.server.view.value,
                     "windows": [c.window_name for c in self.server.captures],
                 }
             )
-        match = re.fullmatch(r"(preview|full)/(\d{1,8})/(\d{1,8})", route or "")
+        match = re.fullmatch(r"(preview|full)/(\d{1,8})/(\d{1,8})(/focus)?", route or "")
         if match:
-            idx, number = map(int, match.groups()[1:])
+            idx, number = map(int, match.groups()[1:3])
             count = len(self.server.captures)
             if idx < count and 1 <= number <= count:
                 with self.server.preview_slots:
-                    image = self.server.captures[idx].render(number)
+                    image = self.server.captures[idx].render(number, focus=bool(match[4]))
                     if match[1] == "preview":
                         image.thumbnail((1440, 1200), Image.Resampling.LANCZOS)
                     buf = io.BytesIO()
@@ -144,8 +155,14 @@ class Handler(BaseHTTPRequestHandler):
             server.shutdown()
 
 
-def review(output: Path, title: str, captures: list[Capture], report: Callable[[str], None]):
-    with ReviewServer(output, title, captures) as server:
+def review(
+    output: Path,
+    title: str,
+    captures: list[Capture],
+    report: Callable[[str], None],
+    view: View = View.FULL,
+):
+    with ReviewServer(output, title, captures, view) as server:
         report(f"请在浏览器审核，若未自动打开请访问 {server.url}")
         report("请保持终端运行。再次按 Ctrl+C 将放弃本次录制。")
         try:

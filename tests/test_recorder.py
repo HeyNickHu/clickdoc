@@ -5,6 +5,7 @@ from unittest.mock import Mock
 from PIL import Image
 
 from clickdoc import recorder
+from clickdoc import screen as screen_backend
 from clickdoc.window import Window, _mac_window
 
 
@@ -13,7 +14,7 @@ def test_filter_debounce_pause_and_retina(tmp_path, monkeypatch):
     current = replace(target, title="B", left=-150, top=10)
     front = Mock(return_value=replace(current, id=4))
     monkeypatch.setattr(recorder, "active_window", front)
-    screen = Mock()
+    screen = Mock(monitors=[{"left": -200, "top": 0, "width": 500, "height": 500}])
     screen.grab.return_value = SimpleNamespace(
         size=(200, 120), bgra=bytes([1, 2, 3, 255]) * 200 * 120
     )
@@ -85,7 +86,7 @@ def test_only_left_press_reaches_capture(monkeypatch, tmp_path):
     monkeypatch.setattr(
         recorder, "_pause_requested", Mock(side_effect=[False, KeyboardInterrupt()])
     )
-    session = recorder.Recorder(Window(1, 1, "App", "", 0, 0, 200, 100), tmp_path)
+    session = recorder.Recorder(Window(1, 1, "App", "", 0, 0, 200, 100), tmp_path, region=True)
     session.capture = Mock(return_value=False)
     session.run(lambda message: None)
     assert session.capture.call_count == 1
@@ -102,12 +103,12 @@ def test_mac_native_capture_restores_mss_flags(monkeypatch):
     quartz = SimpleNamespace(kCGWindowImageNominalResolution=16, kCGWindowImageBestResolution=8)
     monkeypatch.setitem(sys.modules, "Quartz", quartz)
     monkeypatch.setattr(mss, "darwin", options, raising=False)
-    monkeypatch.setattr(recorder, "sys", SimpleNamespace(platform="darwin"))
+    monkeypatch.setattr(screen_backend, "sys", SimpleNamespace(platform="darwin"))
 
     def grab(bounds):
         assert options.IMAGE_OPTIONS == 11
         raise OSError("capture failed")
 
     with pytest.raises(OSError, match="capture failed"):
-        recorder._grab(SimpleNamespace(grab=grab), {})
+        screen_backend._grab(SimpleNamespace(grab=grab), {})
     assert options.IMAGE_OPTIONS == 19

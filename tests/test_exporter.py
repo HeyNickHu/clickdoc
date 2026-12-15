@@ -45,3 +45,35 @@ def test_protect_existing_files_and_rollback(tmp_path, captures):
     with pytest.raises(FileExistsError):
         export_guide(output, "test", [Step(captures[0])])
     assert (output / "README.md").read_text() == "keep me"
+
+
+def test_full_focus_and_both(tmp_path):
+    from clickdoc.recorder import Capture, View
+
+    raw = tmp_path / "raw.png"
+    Image.new("RGB", (1800, 1200), "white").save(raw)
+    c = Capture(raw, 1799, 1199, 2, "Window")
+    out = tmp_path / "guide"
+    export_guide(
+        out, "Modes", [Step(c, view=mode) for mode in (View.FULL, View.FOCUS, View.BOTH)]
+    )
+    page = (out / "guide.html").read_text(encoding="utf-8")
+    embedded = re.findall(r'src="data:image/png;base64,([^"]+)"', page)
+    paths = re.findall(
+        r"\((\./assets/[^)]+)\)", (out / "README.md").read_text(encoding="utf-8")
+    )
+    assert paths == [
+        "./assets/step_01.png",
+        "./assets/step_02.png",
+        "./assets/step_03.png",
+        "./assets/step_03_focus.png",
+    ]
+    for path, data, number, focus in zip(
+        paths, embedded, [1, 2, 3, 3], [False, True, False, True], strict=True
+    ):
+        assert base64.b64decode(data) == (out / path).read_bytes()
+        with Image.open(out / path) as im:
+            assert im.size == ((960, 540) if focus else (1800, 1200))
+            assert not ImageChops.difference(im, c.render(number, focus=focus)).getbbox()
+            if focus:
+                assert im.getpixel((959 - 37, 539))[1] < 100
