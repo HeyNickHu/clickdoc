@@ -1,0 +1,18 @@
+.venv*/
+__pycache__/
+*.py[cod]
+*.egg-info/
+dist/
+build/
+.pytest_cache/
+.ruff_cache/
+.DS_Store
+# Local recordings and guides may contain private screenshots.
+clickdoc-out/
+demo-*/
+guide-*/
+**/assets/step_*.png
+**/assets/_raw_*.png
+guide.html
+guide-zoom.html
+.clickdoc-*/

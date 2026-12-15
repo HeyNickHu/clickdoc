@@ -1,0 +1,75 @@
+"""Render the marker on a small supersampled patch, even for large source images."""
+
+from functools import lru_cache
+from math import ceil
+
+from PIL import Image, ImageDraw, ImageFont
+
+RED = "#ed2436"
+SS = 3
+
+
+@lru_cache(maxsize=12)
+def _font(size: int):
+    for path in (
+        "/System/Library/Fonts/Supplemental/Arial Bold.ttf",
+        "arialbd.ttf",
+        "DejaVuSans-Bold.ttf",
+    ):
+        try:
+            return ImageFont.truetype(path, size)
+        except OSError:
+            continue
+    return ImageFont.load_default(size=size)
+
+
+def annotate_click(
+    image: Image.Image, rel_x: float, rel_y: float, step_num: int, *, scale: float = 1.0
+) -> Image.Image:
+    """Return a marked copy. Coordinates are screenshot pixels, scale is pixels per point."""
+    if step_num < 1 or scale <= 0:
+        raise ValueError("step_num and scale must be positive")
+    text = str(step_num)
+    r = round(20 * scale)
+    badge = ceil((14 + max(0, len(text) - 2) * 4) * scale)
+    x, y = round(rel_x), round(rel_y)
+
+    # Flip the badge inwards at edges so the number stays readable.
+    offset = round((r + badge) * 0.70)
+
+    def position(center: int, size: int, direction: int) -> int:
+        margin = badge + ceil(3 * scale)
+        candidate = center + direction * offset
+        if not margin <= candidate <= size - margin:
+            candidate = center - direction * offset
+        return max(margin, min(size - margin, candidate)) if size >= margin * 2 else size // 2
+
+    bx, by = position(x, image.width, 1), position(y, image.height, -1)
+    pad = ceil(4 * scale) + 3
+    left, top = min(x - r, bx - badge) - pad, min(y - r, by - badge) - pad
+    width = max(x + r, bx + badge) + pad - left
+    height = max(y + r, by + badge) + pad - top
+    patch = Image.new("RGBA", (width * SS, height * SS))
+    draw = ImageDraw.Draw(patch)
+
+    def circle(cx, cy, radius, **style):
+        cx, cy = (cx - left) * SS, (cy - top) * SS
+        radius *= SS
+        draw.ellipse((cx - radius, cy - radius, cx + radius, cy + radius), **style)
+
+    unit = SS * scale
+    circle(x, y, r + scale, outline="white", width=round(5 * unit))
+    circle(x, y, r, outline=RED, width=round(3 * unit))
+    circle(bx, by, badge, fill=RED, outline="white", width=round(2 * unit))
+    font = _font(round(16 * unit))
+    l, t, right, bottom = draw.textbbox((0, 0), text, font=font)
+    draw.text(
+        ((bx - left) * SS - (l + right) / 2, (by - top) * SS - (t + bottom) / 2),
+        text,
+        "white",
+        font,
+    )
+    patch = patch.resize((width, height), Image.Resampling.LANCZOS)
+    output = image.copy()
+    output.paste(patch, (left, top), patch)
+    return output
