@@ -2,51 +2,76 @@
 
 import io
 import json
+import math
 import re
 import secrets
 import threading
 import webbrowser
 from collections.abc import Callable
+from dataclasses import replace
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 from PIL import Image
 
-from ..exporter import Step, export_guide
+from ..editing import parse_edits
+from ..exporter import Step, export_guide, preview_documents
 from ..recorder import Capture, View
 
 
-def _parse(data: dict, captures: list[Capture]) -> tuple[str, list[Step]]:
-    def field(obj, key):
-        if not isinstance(obj, dict) or not isinstance(obj.get(key), str):
-            raise TypeError("缺少文本字段")
-        value = obj[key]
-        value.encode("utf-8")
-        return value
+def _field(obj, key):
+    if not isinstance(obj, dict) or not isinstance(obj.get(key), str):
+        raise TypeError("缺少文本字段")
+    value = obj[key]
+    value.encode("utf-8")
+    return value
 
-    title = field(data, "title")
-    if not isinstance(data.get("steps"), list) or not data["steps"]:
-        raise ValueError("请至少保留一个步骤")
+
+def _step(item, captures: list[Capture]) -> Step:
+    idx = item.get("id") if isinstance(item, dict) else None
+    if type(idx) is not int or not 0 <= idx < len(captures):
+        raise ValueError("步骤无效")
+    capture = captures[idx]
+    with Image.open(capture.raw) as image:
+        width, height = image.size
+    edits = parse_edits(item.get("edits", {}), (width, height))
+    point = item.get("point", [capture.x, capture.y])
+    if (
+        not isinstance(point, list)
+        or len(point) != 2
+        or not all(type(v) in (int, float) and math.isfinite(v) for v in point)
+    ):
+        raise ValueError("点击位置无效")
+    x, y = point
+    left, top, right, bottom = edits.crop or (0, 0, width, height)
+    if not (left <= x < right and top <= y < bottom):
+        raise ValueError("点击位置超出裁剪范围")
+    window = _field(item, "window") if "window" in item else capture.window_name
+    return Step(
+        replace(capture, edits=edits, x=x, y=y, window_name=window),
+        _field(item, "title"),
+        _field(item, "description"),
+        View(item.get("view", "full")),
+    )
+
+
+def _parse(data: dict, captures: list[Capture]) -> tuple[str, list[Step]]:
+    title = _field(data, "title")
+    if not isinstance(data.get("steps"), list) or not 1 <= len(data["steps"]) <= len(captures):
+        raise ValueError("步骤数量无效")
     steps = []
     seen = set()
     for item in data["steps"]:
-        idx = item.get("id") if isinstance(item, dict) else None
-        if type(idx) is not int or not 0 <= idx < len(captures) or idx in seen:
-            raise ValueError("步骤无效或重复")
-        seen.add(idx)
-        steps.append(
-            Step(
-                captures[idx],
-                field(item, "title"),
-                field(item, "description"),
-                View(item.get("view", "full")),
-            )
-        )
+        step = _step(item, captures)
+        if item["id"] in seen:
+            raise ValueError("重复步骤")
+        seen.add(item["id"])
+        steps.append(step)
     return title, steps
 
 
 class ReviewServer(ThreadingHTTPServer):
-    daemon_threads = False  # Finish reading raw images before the temporary directory closes.
+    daemon_threads = False
 
     def __init__(
         self, output: Path, title: str, captures: list[Capture], view: View = View.FULL
@@ -66,25 +91,28 @@ class ReviewServer(ThreadingHTTPServer):
 
 class Handler(BaseHTTPRequestHandler):
     server: ReviewServer
-    timeout = 5
+    timeout = 10
 
     def log_message(self, *args):
-        pass  # Do not log the capability URL.
+        pass
 
     def _send(self, body: bytes, mime: str, status: int = 200):
-        self.send_response(status)
-        self.send_header("Content-Type", mime)
-        self.send_header("Content-Length", str(len(body)))
-        self.send_header("Cache-Control", "no-store")
-        self.send_header("Referrer-Policy", "no-referrer")
-        self.send_header("X-Content-Type-Options", "nosniff")
-        self.send_header(
-            "Content-Security-Policy",
-            "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; "
-            "img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'",
-        )
-        self.end_headers()
-        self.wfile.write(body)
+        try:
+            self.send_response(status)
+            self.send_header("Content-Type", mime)
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("Referrer-Policy", "no-referrer")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header(
+                "Content-Security-Policy",
+                "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
+                "img-src 'self' data: blob:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'",
+            )
+            self.end_headers()
+            self.wfile.write(body)
+        except (BrokenPipeError, ConnectionResetError):
+            pass  # Superseded previews may be cancelled by the browser.
 
     def _json(self, data, status=200):
         self._send(json.dumps(data).encode(), "application/json", status)
@@ -96,18 +124,46 @@ class Handler(BaseHTTPRequestHandler):
             return self.path[len(self.server.prefix) :]
         return None
 
+    def _png(self, capture, number, mode):
+        with self.server.preview_slots:
+            image = capture.render(None if mode == "editor" else number, focus=mode == "focus")
+            if mode in ("thumb", "preview"):
+                size = (360, 220) if mode == "thumb" else (1440, 1200)
+                image.thumbnail(size, Image.Resampling.LANCZOS)
+            buf = io.BytesIO()
+            image.save(buf, format="PNG", compress_level=1)
+        self._send(buf.getvalue(), "image/png")
+
     def do_GET(self):
         route = self._route()
-        if route == "":
+        assets = {
+            "": ("index.html", "text/html"),
+            "editor.css": ("editor.css", "text/css"),
+            "editor.js": ("editor.js", "text/javascript"),
+        }
+        if route in assets:
+            name, mime = assets[route]
             return self._send(
-                Path(__file__).with_name("index.html").read_bytes(), "text/html; charset=utf-8"
+                Path(__file__).with_name(name).read_bytes(), mime + "; charset=utf-8"
             )
         if route == "data":
+            geometry = []
+            for capture in self.server.captures:
+                with Image.open(capture.raw) as im:
+                    geometry.append(
+                        {
+                            "width": im.width,
+                            "height": im.height,
+                            "scale": capture.scale,
+                            "point": [capture.x, capture.y],
+                        }
+                    )
             return self._json(
                 {
                     "title": self.server.title,
                     "view": self.server.view.value,
                     "windows": [c.window_name for c in self.server.captures],
+                    "geometry": geometry,
                 }
             )
         match = re.fullmatch(r"(preview|full)/(\d{1,8})/(\d{1,8})(/focus)?", route or "")
@@ -115,18 +171,15 @@ class Handler(BaseHTTPRequestHandler):
             idx, number = map(int, match.groups()[1:3])
             count = len(self.server.captures)
             if idx < count and 1 <= number <= count:
-                with self.server.preview_slots:
-                    image = self.server.captures[idx].render(number, focus=bool(match[4]))
-                    if match[1] == "preview":
-                        image.thumbnail((1440, 1200), Image.Resampling.LANCZOS)
-                    buf = io.BytesIO()
-                    image.save(buf, format="PNG", compress_level=1)
-                return self._send(buf.getvalue(), "image/png")
+                return self._png(
+                    self.server.captures[idx], number, "focus" if match[4] else match[1]
+                )
         self.send_error(404)
 
     def do_POST(self):
         server = self.server
-        if self._route() != "export":
+        route = self._route()
+        if route not in ("export", "render", "document"):
             return self.send_error(404)
         if (
             self.headers.get("Origin") not in (None, f"http://{server.host}")
@@ -137,9 +190,26 @@ class Handler(BaseHTTPRequestHandler):
             size = int(self.headers.get("Content-Length", "0"))
             if not 0 < size <= 8 * 1024 * 1024:
                 return self._json({"error": "请求为空或超过 8 MiB"}, 413)
-            title, steps = _parse(json.loads(self.rfile.read(size)), server.captures)
-        except (ValueError, TypeError, RecursionError):
-            return self._json({"error": "请检查步骤内容及编号"}, 400)
+            data = json.loads(self.rfile.read(size))
+            if not isinstance(data, dict):
+                raise TypeError("格式无效")
+            if route == "render":
+                number, mode = data.get("number"), data.get("mode")
+                if (
+                    type(number) is not int
+                    or not 1 <= number <= len(server.captures)
+                    or mode not in ("thumb", "editor", "full", "focus")
+                ):
+                    raise ValueError("预览参数无效")
+                step = _step(data.get("step"), server.captures)
+                return self._png(step.capture, number, mode)
+            title, steps = _parse(data, server.captures)
+            if route == "document":
+                return self._json(preview_documents(title, steps))
+        except (ValueError, TypeError, RecursionError, OverflowError):
+            return self._json({"error": "请检查步骤、标注和裁剪范围"}, 400)
+        except OSError as exc:
+            return self._json({"error": str(exc)}, 500)
 
         with server.lock:
             if server.exported:

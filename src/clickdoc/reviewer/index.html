@@ -1,232 +1,160 @@
 <!doctype html>
 <html lang="zh-CN">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>审核指南 · clickdoc</title>
-<link rel="icon" href="data:,">
-<style>
-:root{--paper:#f8f8f5;--ink:#192c28;--muted:#63716d;--rule:#d8dfda;--red:#c8322d;--green:#12664e}
-*{box-sizing:border-box}
-body{margin:0;color:var(--ink);background:var(--paper);font:15px/1.55 "Helvetica Neue","PingFang SC","Microsoft YaHei",sans-serif}
-button,input,textarea{font:inherit;color:inherit}
-button{border:0;cursor:pointer;background:none;padding:0;display:inline-flex;align-items:center;justify-content:center;gap:7px;transition:background .15s}
-button:disabled{cursor:default;opacity:.45}
-button:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px solid #258568;outline-offset:3px}
-svg{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
-.wrap{width:min(1120px,91%);margin:auto}
-header{background:#fffffc;border-bottom:1px solid var(--rule);position:sticky;top:0;z-index:1}
-nav,aside,.meta,.brand{display:flex;align-items:center}
-nav,aside,.meta{justify-content:space-between}
-nav{height:76px}
-.brand{gap:9px;font-size:24px;font-weight:750;letter-spacing:-1.3px}
-.brand svg{width:33px;height:33px}
-.local{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--muted);margin:0 24px 0 auto}
-.primary{font-weight:600;background:#155542;color:white;padding:12px 21px;border-radius:9px}
-.primary:hover:enabled{background:#0a4030}
-main{padding:54px 0 96px}
-label,.label{display:block;font-size:13px;font-weight:550;color:var(--muted);margin-bottom:8px}
-input,textarea{background:transparent;border:1px solid var(--rule);border-radius:7px;width:100%;padding:10px 12px}
-input:hover,textarea:hover{border-color:#7f9990}
-input{font-size:18px;font-weight:600}
-textarea{resize:vertical;min-height:94px;display:block}
-#title{color:var(--ink);font-size:clamp(29px,4vw,44px);line-height:1.35;padding:0 32px 6px 0;border:0;border-bottom:1px solid var(--rule);border-radius:0;font-weight:700;letter-spacing:-.03em}
-#title:hover{border-color:var(--green)}
-.heading{position:relative}
-.heading svg{position:absolute;right:4px;top:30%;color:var(--muted);pointer-events:none}
-aside{margin:26px 0 16px;font-size:14px;color:var(--muted)}
-#count{font-weight:600;color:var(--ink)}
-#undo{color:var(--green);padding:5px}
-article{display:grid;grid-template-columns:55% 1fr;border:1px solid var(--rule);border-radius:14px;background:white;overflow:hidden;margin-bottom:24px}
-.shots{background:#e9eeeb;display:grid;align-content:center;padding:20px;gap:12px;min-width:0}
-.shot{position:relative;cursor:zoom-in;min-width:0}
-.shot[data-focus]{border-top:1px solid #ccd9d2;padding-top:12px}
-.shot[data-focus]:first-child{border:0;padding:0}
-.shot[data-focus] img{max-height:270px}
-.shot:hover img{outline:2px solid #659582}
-.view-label{display:flex;align-items:center;gap:14px}
-.view-label select{font:inherit;color:var(--ink);background:#f8faf8;border:1px solid var(--rule);border-radius:7px;padding:8px;flex:1;min-width:0}
-.view-label select:focus-visible{outline:2px solid var(--green)}
-
-.shot img{display:block;max-width:100%;max-height:400px;border-radius:5px;box-shadow:0 3px 12px #172c2820}
-
-.edit{padding:24px 28px 28px;min-width:0}
-.meta{margin-bottom:22px;gap:12px}
-.number{font:600 15px ui-monospace,monospace;background:#ffefeb;color:var(--red);padding:5px 9px;border-radius:6px}
-.window{flex:1;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;color:var(--muted);font-size:13px}
-.remove{color:var(--red);font-size:13px;flex:none;padding:6px;border-radius:6px}
-.remove:hover{background:#ffefeb}
-.edit label{margin-top:16px}
-dialog{border:none;border-radius:10px;max-width:96vw;max-height:95vh;padding:8px}
-dialog::backdrop{background:#0c1615d9}
-dialog form{display:flex;align-items:center;justify-content:space-between;font-size:14px}
-#pixels{color:var(--muted);font:13px ui-monospace,monospace;margin:0 10px}
-.viewport{overflow:auto;max-width:90vw;max-height:82vh}
-dialog img{display:block;max-width:90vw;max-height:82vh;cursor:zoom-in}
-dialog.expanded img{max-width:none;max-height:none;cursor:zoom-out}
-dialog button{padding:6px 12px}
-#status{overflow-wrap:anywhere;margin:20px auto;color:var(--green)}
-#status.error{color:var(--red)}
-[hidden]{display:none!important}
-@media(max-width:760px){
-  .local{display:none}nav{height:66px}.brand{font-size:20px}.primary{font-size:14px;padding:11px}
-  main{padding:32px 0}article{grid-template-columns:100%}.shots{padding:14px}.edit{padding:16px}.meta{margin-bottom:8px}
-}
-</style>
-</head>
-<body>
-<header><nav class="wrap">
-<div class="brand"><svg viewBox="0 0 36 36" aria-hidden="true"><circle cx="15" cy="15" r="11.5" stroke="#ed2436" stroke-width="3"/><circle cx="15" cy="15" r="5" stroke="#ed2436" stroke-width="2.5"/><path d="M15 15l18 7-7 2 5 7-4 2-5-7-3 6z" fill="currentColor" stroke="white"/></svg>clickdoc</div>
-<span class="local"><svg viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>仅在本机处理</span>
-<button id="save" class="primary" disabled><svg viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg><span>保存并导出文档</span></button>
-</nav></header>
-<main class="wrap">
-<div id="status" role="status">正在载入录制…</div>
-<div id="editor" hidden>
-<label for="title">指南标题</label>
-<div class="heading"><input id="title" placeholder="操作指南" autocomplete="off"><svg viewBox="0 0 24 24"><path d="m4 16 13-13 4 4-13 13-5 1zM14 6l4 4"/></svg></div>
-<aside><span id="count" aria-live="polite"></span><button id="undo" disabled><svg viewBox="0 0 24 24"><path d="M8 4 3 9l5 5M3 9h11a6 6 0 0 1 0 12h-3"/></svg>撤销删除</button></aside>
-<div id="list"></div>
-</div>
-</main>
-<template>
-<article>
-<div class="shots"></div>
-<div class="edit">
-<div class="meta"><span class="number"></span><span class="window"></span><button class="remove"><svg viewBox="0 0 24 24"><path d="M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15m-8 4v7m4-7v7"/></svg>删除废图</button></div>
-<div class="view-label"><label>导出画面</label><select>
-<option value="full">完整窗口</option><option value="focus">点击特写</option><option value="both">全图 + 特写</option>
-</select></div>
-<label>步骤标题</label><input autocomplete="off">
-<label>步骤说明</label><textarea rows="3" placeholder="补充操作要点或注意事项（选填）"></textarea>
-</div>
-</article>
-</template>
-<dialog>
-<form method="dialog"><span id="pixels"></span><button id="zoom" type="button">原始尺寸</button><button>关闭 ×</button></form>
-<div class="viewport"><img alt="放大的步骤截图"></div>
-</dialog>
-<script>
-const $=selector=>document.querySelector(selector);
-const list=$('#list'), save=$('#save'), undo=$('#undo'), editor=$('#editor'), dialog=$('dialog');
-const deleted=[];
-function message(text, error=false){
-  $('#status').textContent=text;
-  $('#status').classList.toggle('error',error);
-}
-function renderShots(card){
-  const shots=card.querySelector('.shots'), mode=card.querySelector('select').value;
-  const number=card.dataset.number;
-  shots.replaceChildren();
-  for(const view of mode==='both' ? ['full','focus'] : [mode]){
-    const button=document.createElement('button'), img=new Image();
-    const focus=view==='focus';
-    const path=card.dataset.id+'/'+number+(focus ? '/focus' : '');
-    button.className='shot';
-    if(focus) button.dataset.focus='true';
-    img.alt='第 '+number+' 步'+(focus ? '点击特写' : '完整窗口');
-    img.loading='lazy';
-    img.src='preview/'+path;
-    button.setAttribute('aria-label','放大'+img.alt);
-    button.append(img);
-    button.onclick=()=>{
-      dialog.classList.remove('expanded');
-      $('#zoom').textContent='原始尺寸';
-      $('#zoom').disabled=true;
-      $('#pixels').textContent='加载中…';
-      $('dialog img').src='full/'+path;
-      dialog.showModal();
-    };
-    shots.append(button);
-  }
-}
-function renumber(){
-  const count=list.children.length;
-  $('#count').textContent=count ? '共 '+count+' 个步骤' : '所有步骤已删除，请撤销删除以继续';
-  save.disabled=!count;
-  undo.disabled=!deleted.length;
-  Array.from(list.children).forEach((card,i)=>{
-    const n=i+1, input=card.querySelector('input');
-    card.querySelector('.number').textContent=String(n).padStart(2,'0');
-    if(!input.dataset.custom) input.value='Step '+n;
-    input.placeholder='Step '+n;
-    if(card.dataset.number!==String(n)){
-      card.dataset.number=n;
-      renderShots(card);
-    }
-  });
-}
-function add(name,id,view){
-  const card=$('template').content.firstElementChild.cloneNode(true);
-  card.dataset.id=id;
-  const win=card.querySelector('.window');
-  win.textContent=win.title=name;
-  const input=card.querySelector('input');
-  input.oninput=()=>input.dataset.custom=input.value.trim() ? 'yes' : '';
-  input.onblur=()=>{if(!input.dataset.custom) input.value=input.placeholder};
-  card.querySelectorAll('label').forEach((label,i)=>{
-    label.htmlFor=label.nextElementSibling.id='field-'+id+'-'+i;
-  });
-  card.querySelector('.remove').onclick=()=>{
-    deleted.push([card,card.nextElementSibling]);
-    card.remove();
-    renumber();
-  };
-  const select=card.querySelector('select');
-  select.value=view;
-  select.onchange=()=>renderShots(card);
-  list.append(card);
-}
-undo.onclick=()=>{list.insertBefore(...deleted.pop());renumber()};
-dialog.onclick=e=>{if(e.target===dialog) dialog.close()};
-const full=$('dialog img');
-full.onload=()=>{
-  $('#pixels').textContent=full.naturalWidth+' × '+full.naturalHeight;
-  $('#zoom').disabled=false;
-};
-full.onerror=()=>$('#pixels').textContent='加载失败';
-$('#zoom').onclick=full.onclick=e=>{
-  if($('#zoom').disabled) return;
-  const x=e.target===full ? e.offsetX/full.clientWidth : .5;
-  const y=e.target===full ? e.offsetY/full.clientHeight : .5;
-  const expanded=dialog.classList.toggle('expanded');
-  $('#zoom').textContent=expanded ? '适应窗口' : '原始尺寸';
-  const view=$('.viewport');
-  view.scrollTo(x*full.clientWidth-view.clientWidth/2,y*full.clientHeight-view.clientHeight/2);
-};
-save.onclick=async()=>{
-  save.disabled=true;
-  editor.inert=true;
-  save.querySelector('span').textContent='正在导出…';
-  const steps=Array.from(list.children,card=>({
-    id:Number(card.dataset.id),view:card.querySelector('select').value,title:card.querySelector('input').value,
-    description:card.querySelector('textarea').value
-  }));
-  try{
-    const response=await fetch('export',{method:'POST',headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({title:$('#title').value,steps})});
-    const result=await response.json();
-    if(!response.ok) throw Error(result.error);
-    editor.remove();
-    deleted.length=0;
-    save.hidden=true;
-    message('已保存 README.md、assets/ 和 guide.html 至 '+result.output+'。现在可以关闭此页。');
-    window.scrollTo(0,0);
-  }catch(error){
-    editor.inert=false;
-    save.disabled=false;
-    save.querySelector('span').textContent='保存并导出文档';
-    message('导出失败，请确认终端仍在运行。'+error.message,true);
-    window.scrollTo(0,0);
-  }
-};
-fetch('data').then(r=>r.json()).then(data=>{
-  $('#title').value=data.title;
-  data.windows.forEach((name,id)=>add(name,id,data.view));
-  renumber();
-  editor.hidden=false;
-  message('');
-}).catch(()=>message('无法载入录制，请检查终端中的审核地址。',true));
-</script>
-</body>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>指南编辑器 · clickdoc</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="editor.css" />
+    <script src="editor.js" defer></script>
+  </head>
+  <body>
+    <header>
+      <div class="brand">
+        <svg viewBox="0 0 36 36" aria-hidden="true">
+          <circle cx="15" cy="15" r="11.5" stroke="#ed2436" stroke-width="3" />
+          <circle cx="15" cy="15" r="5" stroke="#ed2436" stroke-width="2.5" />
+          <path d="M15 15l18 7-7 2 5 7-4 2-5-7-3 6z" fill="currentColor" stroke="white" /></svg
+        >clickdoc
+      </div>
+      <label class="guide"
+        ><input id="title" aria-label="指南标题" placeholder="操作指南" autocomplete="off" /><i
+          data-icon="pen"
+        ></i
+      ></label>
+      <div class="actions">
+        <button id="undo" title="撤销 (⌘ / Ctrl Z)" aria-label="撤销" disabled>
+          <i data-icon="undo"></i>
+        </button>
+        <button id="redo" title="重做 (⌘ / Ctrl Shift Z)" aria-label="重做" disabled>
+          <i data-icon="redo"></i>
+        </button>
+        <span class="sep"></span>
+        <button id="preview" class="outline" disabled>
+          <i data-icon="eye"></i><span>预览文档</span>
+        </button>
+        <button id="save" class="primary" disabled>
+          <i data-icon="export"></i><span>保存并导出</span>
+        </button>
+      </div>
+    </header>
+    <main id="workspace" inert>
+      <aside id="rail">
+        <div class="row heading">
+          <h2>步骤 <b id="count"></b></h2>
+          <button class="link" id="batch">多选</button>
+        </div>
+        <div id="list" aria-label="步骤列表"></div>
+        <div id="order" class="row foot">
+          <span>拖动排序</span>
+          <div class="row">
+            <button id="up" aria-label="上移步骤" title="上移步骤"><i data-icon="up"></i></button
+            ><button id="down" aria-label="下移步骤" title="下移步骤"><i data-icon="down"></i></button>
+          </div>
+        </div>
+        <div id="bulk" class="row foot" hidden>
+          <button class="link" id="all">全选</button
+          ><button id="deleteMany" class="danger" disabled>删除所选</button>
+        </div>
+      </aside>
+      <section id="studio">
+        <nav id="tools" aria-label="图片工具">
+          <button data-tool="move"><i data-icon="target"></i>红圈</button>
+          <button data-tool="crop"><i data-icon="crop"></i>裁剪</button>
+          <button data-tool="mask"><i data-icon="mask"></i>打码</button>
+          <span class="sep"></span>
+          <button data-tool="arrow"><i data-icon="arrow"></i>箭头</button>
+          <button data-tool="rect"><i data-icon="rect"></i>矩形</button>
+          <button data-tool="text"><i data-icon="text"></i>文字</button>
+        </nav>
+        <div id="stage">
+          <div id="surface">
+            <div id="picture" hidden>
+              <img id="base" alt="当前步骤截图" draggable="false" />
+              <svg id="overlay" xmlns="http://www.w3.org/2000/svg" aria-label="截图标注画布"></svg>
+            </div>
+          </div>
+          <div id="loading" role="status">正在载入截图…</div>
+          <div id="cropBar" hidden>
+            <span id="cropSize"></span><button id="cancelCrop">取消</button
+            ><button id="applyCrop" class="primary">应用裁剪</button>
+          </div>
+        </div>
+        <div class="row foot canvasFoot">
+          <span id="tip"></span>
+          <div class="row zoom">
+            <button id="minus" aria-label="缩小"><i data-icon="minus"></i></button>
+            <button id="percent" title="原始尺寸">100%</button>
+            <button id="plus" aria-label="放大"><i data-icon="plus"></i></button>
+            <span class="sep"></span>
+            <button id="fit" title="适应画布"><i data-icon="fit"></i>适应</button>
+          </div>
+        </div>
+      </section>
+      <section id="proof" hidden>
+        <nav>
+          <button data-format="html" aria-pressed="true">guide.html</button
+          ><button data-format="markdown">README.md</button>
+        </nav>
+        <div id="paper">
+          <div id="html"></div>
+          <pre id="markdown" hidden></pre>
+        </div>
+      </section>
+      <aside id="properties">
+        <div class="row heading">
+          <h2>步骤详情</h2>
+          <span id="position"></span>
+        </div>
+        <div class="fields">
+          <label for="name">步骤标题</label><input id="name" autocomplete="off" />
+          <label for="desc">步骤说明</label
+          ><textarea id="desc" rows="4" placeholder="补充操作要点或注意事项…"></textarea>
+          <label for="window">窗口名称</label
+          ><input id="window" placeholder="留空可隐藏" autocomplete="off" />
+          <fieldset>
+            <legend>导出画面</legend>
+            <div class="switch">
+              <button data-view="full">全图</button><button data-view="focus">特写</button
+              ><button data-view="both">全图 + 特写</button>
+            </div>
+          </fieldset>
+          <div class="row subhead">
+            <h3>图片标注</h3>
+            <button id="restore" class="link" hidden>还原裁剪</button>
+          </div>
+          <div id="marks"></div>
+          <div id="dimensions"></div>
+        </div>
+        <div class="foot">
+          <button id="delete" class="danger"><i data-icon="trash"></i>删除当前步骤</button>
+        </div>
+      </aside>
+    </main>
+    <dialog id="textDialog">
+      <form id="textForm">
+        <h2>文字标注</h2>
+        <textarea
+          id="labelText"
+          rows="3"
+          maxlength="120"
+          placeholder="输入标注文字"
+          aria-label="标注文字"
+          required
+        ></textarea>
+        <div class="actions">
+          <button type="button" id="cancelText">取消</button
+          ><button class="primary" type="submit">确定</button>
+        </div>
+      </form>
+    </dialog>
+    <div id="notice" role="status" hidden></div>
+    <section id="done" hidden>
+      <i data-icon="check"></i>
+      <h1>指南已导出</h1>
+      <p>README.md、assets/ 和 guide.html 已保存至</p>
+      <code></code>
+      <p>现在可以关闭此页。</p>
+    </section>
+  </body>
 </html>

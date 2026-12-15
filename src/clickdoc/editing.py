@@ -1,0 +1,150 @@
+"""Non-destructive edits in original PNG pixels. Rectangles exclude right/bottom."""
+
+import math
+from dataclasses import dataclass
+from functools import lru_cache
+
+from PIL import Image, ImageDraw, ImageFont
+
+from .annotator import RED, annotate_click
+
+Box = tuple[int, int, int, int]
+MASK = "#171c1b"
+
+
+@dataclass(frozen=True)
+class Mark:
+    kind: str
+    points: tuple[int, ...]
+    text: str = ""
+
+
+@dataclass(frozen=True)
+class Edits:
+    crop: Box | None = None
+    marks: tuple[Mark, ...] = ()
+
+
+def parse_edits(data: dict, size: tuple[int, int]) -> Edits:
+    """Validate the entire recipe. Never silently drop a malformed redaction."""
+    width, height = size
+
+    def coordinates(value, *, point=False, arrow=False):
+        count = 2 if point else 4
+        if not isinstance(value, list) or len(value) != count:
+            raise ValueError("无效坐标")
+        for index, v in enumerate(value):
+            limit = (width, height)[index % 2]
+            # Only a rectangle's exclusive end may reach the image dimensions.
+            if index >= 2 and not arrow:
+                limit += 1
+            if type(v) is not int or not 0 <= v < limit:
+                raise ValueError("坐标超出原图")
+        if not point and not arrow and (value[2] <= value[0] or value[3] <= value[1]):
+            raise ValueError("框选范围为空")
+        return tuple(value)
+
+    if not isinstance(data, dict):
+        raise TypeError("无效编辑内容")
+    crop = coordinates(data["crop"]) if data.get("crop") is not None else None
+    items = data.get("marks", [])
+    if not isinstance(items, list) or len(items) > 100:
+        raise ValueError("每步最多 100 个标注")
+    marks = []
+    for item in items:
+        kind = item.get("kind") if isinstance(item, dict) else None
+        if kind not in ("mask", "rect", "arrow", "text"):
+            raise ValueError("不支持的标注")
+        points = coordinates(item.get("points"), point=kind == "text", arrow=kind == "arrow")
+        text = item.get("text", "")
+        if (
+            not isinstance(text, str)
+            or len(text) > 120
+            or (kind == "text" and not text.strip())
+        ):
+            raise ValueError("无效的标注文字")
+        text.encode("utf-8")
+        marks.append(Mark(kind, points, text))
+    return Edits(crop, tuple(marks))
+
+
+@lru_cache(maxsize=10)
+def _label_font(size):
+    for name in (
+        "/System/Library/Fonts/Hiragino Sans GB.ttc",
+        "/System/Library/Fonts/STHeiti Medium.ttc",
+        "msyh.ttc",
+        "NotoSansCJK-Regular.ttc",
+        "wqy-zenhei.ttc",
+        "DejaVuSans.ttf",
+    ):
+        try:
+            return ImageFont.truetype(name, size)
+        except OSError:
+            continue
+    return ImageFont.load_default(size=size)
+
+
+def _paint(image: Image.Image, marks: tuple[Mark, ...], scale: float):
+    draw = ImageDraw.Draw(image)
+    stroke = max(2, round(3 * scale))
+    for mark in marks:
+        if mark.kind == "text":
+            font = _label_font(max(12, round(18 * scale)))
+            pad = round(6 * scale)
+            box = draw.multiline_textbbox((0, 0), mark.text, font)
+            w, h = box[2] - box[0] + 2 * pad, box[3] - box[1] + 2 * pad
+            x, y = mark.points
+            left = max(0, min(x, image.width - w))
+            top = max(0, min(y, image.height - h))
+            draw.rounded_rectangle((left, top, left + w, top + h), radius=pad, fill="#124f41")
+            draw.multiline_text(
+                (left + pad - box[0], top + pad - box[1]), mark.text, fill="white", font=font
+            )
+        elif mark.kind == "rect":
+            x, y, u, v = mark.points
+            draw.rectangle((x, y, u - 1, v - 1), outline=RED, width=stroke)
+        elif mark.kind == "arrow":
+            x, y, u, v = mark.points
+            length = math.hypot(u - x, v - y)
+            if length == 0:
+                continue
+            dx, dy = (u - x) / length, (v - y) / length
+            head = min(length * 0.65, 16 * scale)
+            a, b = u - head * dx, v - head * dy
+            r = head * 0.48
+            draw.line((x, y, a + dx, b + dy), fill=RED, width=stroke)
+            draw.polygon([(u, v), (a - r * dy, b + r * dx), (a + r * dy, b - r * dx)], fill=RED)
+    # Paint solid masks over all user annotations before deriving either output.
+    for mark in marks:
+        if mark.kind == "mask":
+            image.paste(MASK, mark.points)
+
+
+def render(
+    source: Image.Image,
+    edits: Edits,
+    x: float,
+    y: float,
+    scale: float,
+    number: int | None,
+    focus: bool,
+) -> Image.Image:
+    image = source.convert("RGB")
+    image.info.clear()
+    if edits.marks:
+        _paint(image, edits.marks, scale)
+    if edits.crop:
+        left, top, _, _ = edits.crop
+        image = image.crop(edits.crop)
+        x, y = x - left, y - top
+    if focus:
+        width = min(image.width, round(480 * scale))
+        height = min(image.height, round(270 * scale))
+        left = max(0, min(round(x - width / 2), image.width - width))
+        top = max(0, min(round(y - height / 2), image.height - height))
+        image = image.crop((left, top, left + width, top + height))
+        x, y = x - left, y - top
+    if number is None:
+        return image
+    return annotate_click(image, x, y, step_num=number, scale=scale)

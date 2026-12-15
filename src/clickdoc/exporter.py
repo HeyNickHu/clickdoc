@@ -5,6 +5,7 @@ import re
 import shutil
 from dataclasses import dataclass
 from html import escape
+from io import StringIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -68,50 +69,67 @@ def _zoomable(image: str) -> str:
     )
 
 
+def _documents(md, page, title: str, steps: list[Step], stage: Path | None):
+    """Use identical markup for live preview and export. Preview loads PNGs on demand."""
+    title = title.strip() or "操作指南"
+    md.write(f"# {_md(title)}\n")
+    if stage:
+        page.write(f"""<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'">
+<title>{escape(title)}</title><style>{_STYLE}</style></head><body>""")
+    page.write(f"<header><h1>{escape(title)}</h1></header><main>\n")
+    for number, step in enumerate(steps, 1):
+        name = step.title.strip() or f"Step {number}"
+        desc = step.description.strip()
+        window = step.capture.window_name
+        md.write(f"\n## {number}. {_md(name)}\n\n")
+        if window:
+            md.write(f"窗口：{_md(window)}\n\n")
+        if desc:
+            md.write(f"{_md(desc)}\n\n")
+        page.write(f"<section><h2><b>{number:02d}</b>{escape(name)}</h2>")
+        if window:
+            page.write(f"<small>窗口：{escape(window)}</small>")
+        if desc:
+            page.write(f"<p>{escape(desc)}</p>")
+        views = (View.FULL, View.FOCUS) if step.view == View.BOTH else (step.view,)
+        for variant in views:
+            focus = variant == View.FOCUS
+            suffix = "_focus" if focus and step.view == View.BOTH else ""
+            path = f"./assets/step_{number:02d}{suffix}.png"
+            label = " · 点击特写" if focus else ""
+            if suffix:
+                md.write("\n**点击特写**\n\n")
+                page.write('<div class="detail">点击特写</div>')
+            md.write(f"![Step {number}{label}]({path})\n")
+            if stage:
+                step.capture.render(number, focus=focus).save(stage / path)
+                data = base64.b64encode((stage / path).read_bytes()).decode("ascii")
+                source = f'src="data:image/png;base64,{data}"'
+            else:
+                source = f'data-number="{number}" data-view="{variant.value}"'
+            page.write(_zoomable(f'<img alt="{escape(name)}{label}" {source}>'))
+        page.write("</section>\n")
+    page.write("</main>")
+    if stage:
+        page.write("</body></html>\n")
+
+
+def preview_documents(title: str, steps: list[Step]) -> dict[str, str]:
+    md, page = StringIO(), StringIO()
+    _documents(md, page, title, steps, None)
+    return {"markdown": md.getvalue(), "html": page.getvalue(), "style": _STYLE}
+
+
 def _write(stage: Path, title: str, steps: list[Step]) -> None:
     (stage / "assets").mkdir()
     with (
         (stage / "README.md").open("w", encoding="utf-8") as md,
         (stage / "guide.html").open("w", encoding="utf-8") as page,
     ):
-        md.write(f"# {_md(title)}\n")
-        page.write(f"""<!doctype html>
-<html lang="zh-CN"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'">
-<title>{escape(title)}</title><style>{_STYLE}</style></head>
-<body><header><h1>{escape(title)}</h1></header><main>
-""")
-        for number, step in enumerate(steps, 1):
-            name = step.title.strip() or f"Step {number}"
-            desc = step.description.strip()
-            window = step.capture.window_name
-            md.write(f"\n## {number}. {_md(name)}\n\n")
-            if window:
-                md.write(f"窗口：{_md(window)}\n\n")
-            if desc:
-                md.write(f"{_md(desc)}\n\n")
-            page.write(f"<section><h2><b>{number:02d}</b>{escape(name)}</h2>")
-            if window:
-                page.write(f"<small>窗口：{escape(window)}</small>")
-            if desc:
-                page.write(f"<p>{escape(desc)}</p>")
-            views = (View.FULL, View.FOCUS) if step.view == View.BOTH else (step.view,)
-            for variant in views:
-                focus = variant == View.FOCUS
-                suffix = "_focus" if focus and step.view == View.BOTH else ""
-                path = f"./assets/step_{number:02d}{suffix}.png"
-                step.capture.render(number, focus=focus).save(stage / path)
-                label = " · 点击特写" if focus else ""
-                if suffix:
-                    md.write("\n**点击特写**\n\n")
-                    page.write('<div class="detail">点击特写</div>')
-                md.write(f"![Step {number}{label}]({path})\n")
-                data = base64.b64encode((stage / path).read_bytes()).decode("ascii")
-                image = f'<img alt="{escape(name)}{label}" src="data:image/png;base64,{data}">'
-                page.write(_zoomable(image))
-            page.write("</section>\n")
-        page.write("</main></body></html>\n")
+        _documents(md, page, title, steps, stage)
 
 
 def export_guide(output: Path, title: str, steps: list[Step]) -> None:

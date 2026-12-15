@@ -5,7 +5,7 @@ import sys
 from collections import deque
 from collections.abc import Callable
 from contextlib import ExitStack
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from enum import Enum
 from pathlib import Path
 from queue import Empty, Queue
@@ -14,7 +14,7 @@ from time import monotonic
 from PIL import Image, ImageChops, ImageStat
 
 from . import hotkeys
-from .annotator import annotate_click
+from .editing import Edits, render
 from .screen import open_screen, read_window
 from .window import Window, active_window
 
@@ -36,19 +36,11 @@ class Capture:
     scale: float
     window_name: str
 
-    def render(self, number: int, *, focus: bool = False) -> Image.Image:
+    edits: Edits = field(default_factory=Edits)
+
+    def render(self, number: int | None, *, focus: bool = False) -> Image.Image:
         with Image.open(self.raw) as source:
-            x, y = self.x, self.y
-            if focus:
-                # Keep original pixels. Shift the crop inward near edges, then draw
-                # the marker using the new origin so its badge cannot be cut off.
-                width = min(source.width, round(480 * self.scale))
-                height = min(source.height, round(270 * self.scale))
-                left = max(0, min(round(x - width / 2), source.width - width))
-                top = max(0, min(round(y - height / 2), source.height - height))
-                source = source.crop((left, top, left + width, top + height))
-                x, y = x - left, y - top
-            return annotate_click(source, x, y, step_num=number, scale=self.scale)
+            return render(source, self.edits, self.x, self.y, self.scale, number, focus)
 
 
 @dataclass

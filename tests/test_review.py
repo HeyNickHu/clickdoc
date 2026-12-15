@@ -30,6 +30,9 @@ def test_review_loopback_and_shutdown(tmp_path, captures):
             assert request("/data")[0] == 404
             assert request(url, Host="example.org")[0] == 404
             assert request(url)[0] == 200
+            assert request(url + "editor.js")[0] == 200
+            assert request(url + "editor.css")[0] == 200
+            assert request(url + "server.py")[0] == 404
             assert len(json.loads(request(url + "data")[1])["windows"]) == 3
             Image.new("RGB", (3128, 1964), "white").save(captures[1].raw)
             with Image.open(io.BytesIO(request(url + "preview/1/1")[1])) as thumb:
@@ -42,9 +45,31 @@ def test_review_loopback_and_shutdown(tmp_path, captures):
             data = {"title": "changed", "steps": [step]}
             assert request(url + "export", data, Origin="https://example.org")[0] == 403
             assert request(url + "export", dict(data, steps=[step, step]))[0] == 400
+            bad_step = dict(step, edits={"marks": [{"kind": "mask", "points": [-1, 0, 1, 2]}]})
+            assert request(url + "export", dict(data, steps=[bad_step]))[0] == 400
+            assert not out.exists()
+            step["edits"] = {
+                "crop": [0, 5, 295, 170],
+                "marks": [{"kind": "mask", "points": [2, 18, 25, 52]}],
+            }
+            step["point"] = [152, 87]
+            preview = json.loads(request(url + "document", data)[1])
+            render = {"step": step, "mode": "full", "number": 1}
+            status, body = request(url + "render", render)
+            assert status == 200
+            with Image.open(io.BytesIO(body)) as image:
+                assert image.size == (295, 165)
+                assert image.getpixel((15, 20)) == (23, 28, 27)
+            assert not out.exists()
             assert request(url + "export", data)[0] == 200
             thread.join(2)
             assert not thread.is_alive()
+            assert preview["markdown"] == (out / "README.md").read_text(encoding="utf-8")
+            with (
+                Image.open(io.BytesIO(body)) as rendered,
+                Image.open(out / "assets" / "step_01.png") as exported,
+            ):
+                assert not ImageChops.difference(rendered, exported).getbbox()
             assert "# changed" in (out / "README.md").read_text(encoding="utf-8")
             assert len(list((out / "assets").iterdir())) == 1
         finally:

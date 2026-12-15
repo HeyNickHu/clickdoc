@@ -1,0 +1,114 @@
+import base64
+import re
+from dataclasses import replace
+
+import pytest
+from PIL import Image, ImageChops, ImageColor
+from PIL.PngImagePlugin import PngInfo
+
+from clickdoc.editing import MASK, parse_edits
+from clickdoc.exporter import export_guide, preview_documents
+from clickdoc.recorder import Capture
+from clickdoc.reviewer.server import _parse
+
+
+def test_redaction_covers_full_focus_and_embedded_images(tmp_path):
+    raw = tmp_path / "source.png"
+    source = Image.new("RGB", (1200, 800), "white")
+    source.paste("orange", (0, 0, 100, 800))
+    source.paste("magenta", (600, 300, 650, 330))
+    info = PngInfo()
+    info.add_text("secret", "private value")
+    source.save(raw, pnginfo=info)
+    original = raw.read_bytes()
+    capture = Capture(raw, 150, 600, 1, "Private window")
+    body = {
+        "title": "Demo <test>",
+        "steps": [
+            {
+                "id": 0,
+                "title": "Example",
+                "description": "<script>",
+                "view": "both",
+                "window": "",
+                "point": [520, 350],
+                "edits": {
+                    "crop": [100, 100, 1000, 730],
+                    "marks": [
+                        {"kind": "mask", "points": [600, 300, 650, 330]},
+                        {"kind": "text", "points": [601, 306], "text": "XYZ"},
+                    ],
+                },
+            }
+        ],
+    }
+    title, steps = _parse(body, [capture])
+    preview = preview_documents(title, steps)
+    out = tmp_path / "guide"
+    export_guide(out, title, steps)
+    assert raw.read_bytes() == original
+    assert capture.x == 150 and capture.edits.crop is None
+    assert (out / "README.md").read_text(encoding="utf-8") == preview["markdown"]
+    html = (out / "guide.html").read_text(encoding="utf-8")
+    assert "Private window" not in html + preview["markdown"]
+    assert "&lt;script&gt;" in preview["html"] and "<script>" not in preview["html"]
+    data = re.findall('src="data:image/png;base64,([^"]+)"', html)
+    assert len(data) == 2
+    for i, (name, size, x, y) in enumerate(
+        [
+            ("step_01.png", (900, 630), 500, 200),
+            ("step_01_focus.png", (480, 270), 320, 85),
+        ]
+    ):
+        path = out / "assets" / name
+        assert path.read_bytes() == base64.b64decode(data[i])
+        with Image.open(path) as im:
+            assert im.size == size and "secret" not in im.info
+            patch = im.crop((x, y, x + 50, y + 30))
+            assert patch.getcolors() == [(1500, ImageColor.getrgb(MASK))]
+            assert im.getpixel((0, 0)) == (255, 255, 255)
+            assert not ImageChops.difference(
+                im, steps[0].capture.render(1, focus=bool(i))
+            ).getbbox()
+            # The moved click, including the cropped focus view, remains registered.
+            cx, cy = ((420, 250), (240, 135))[i]
+            assert im.getpixel((cx - 18, cy))[1] < 85
+
+
+@pytest.mark.parametrize(
+    "mark",
+    [
+        {"kind": "mask", "points": [0, 0, 50, 30]},
+        {"kind": "rect", "points": [25, 25, 180, 140]},
+        {"kind": "arrow", "points": [150, 150, 60, 20]},
+        {"kind": "text", "points": [230, 156], "text": "点击 OK"},
+    ],
+)
+def test_annotations_are_non_destructive(captures, mark):
+    c = captures[1]
+    edits = parse_edits({"marks": [mark]}, (320, 180))
+    before = c.render(None)
+    edited = replace(c, edits=edits).render(None)
+    assert ImageChops.difference(before, edited).getbbox()
+    assert not ImageChops.difference(before, c.render(None)).getbbox()
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"point": [1, float("nan")]},
+        {"point": [-1, 10]},
+        {"point": [10, 10], "edits": {"crop": [20, 20, 200, 100]}},
+        {"edits": {"crop": [0, 0, 321, 180]}},
+        {"edits": {"crop": [2, 2, 2, 2]}},
+        {"edits": {"marks": [{"kind": "mask", "points": [5, 5, 4, 4]}]}},
+        {"edits": {"marks": [{"kind": "mask", "points": [True, 0, 5, 5]}]}},
+        {"edits": {"marks": [{"kind": "unknown", "points": [1, 2, 3, 4]}]}},
+        {"edits": {"marks": [{"kind": "text", "points": [0, 0], "text": "x" * 121}]}},
+        {"edits": {"marks": [{}] * 101}},
+    ],
+)
+def test_invalid_edit_rejects_whole_document(captures, change):
+    item = {"id": 0, "title": "", "description": "", **change}
+    with pytest.raises(ValueError):
+        _parse({"title": "Draft", "steps": [item]}, captures)
