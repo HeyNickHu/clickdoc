@@ -98,6 +98,10 @@ ruff format --check src tests
 
 也可运行 `uv run --extra test pytest -q` 和 `uv build`。自动化测试使用合成图片、模拟窗口和本机 HTTP 请求，无需真实桌面权限。
 
+## 贡献者
+
+[HeyNickHu](https://github.com/HeyNickHu) 发起了 clickdoc 项目并在 macOS 上实测录制流程。[Codex](https://github.com/codex) 协助实现录制、标注、审核和导出功能，并编写自动化测试。
+
 ## 许可证
 
 [MIT](LICENSE)
