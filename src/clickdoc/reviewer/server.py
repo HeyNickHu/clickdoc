@@ -14,9 +14,21 @@ from pathlib import Path
 
 from PIL import Image
 
-from ..editing import parse_edits
+from ..editing import MARK_KINDS, parse_edits
 from ..exporter import Step, export_guide, preview_documents
 from ..recorder import Capture, View
+
+# In editable installations the files on disk can change during recording.
+# Pin the assets when the renderer is imported so a running process can never
+# start serving tools its already-loaded Python code does not support.
+_ASSETS = {
+    route: (Path(__file__).with_name(name).read_bytes(), mime + "; charset=utf-8")
+    for route, name, mime in (
+        ("", "index.html", "text/html"),
+        ("editor.css", "editor.css", "text/css"),
+        ("editor.js", "editor.js", "text/javascript"),
+    )
+}
 
 
 def _field(obj, key):
@@ -143,16 +155,8 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         route = self._route()
-        assets = {
-            "": ("index.html", "text/html"),
-            "editor.css": ("editor.css", "text/css"),
-            "editor.js": ("editor.js", "text/javascript"),
-        }
-        if route in assets:
-            name, mime = assets[route]
-            return self._send(
-                Path(__file__).with_name(name).read_bytes(), mime + "; charset=utf-8"
-            )
+        if route in _ASSETS:
+            return self._send(*_ASSETS[route])
         if route == "data":
             geometry = []
             for capture in self.server.captures:
@@ -169,6 +173,7 @@ class Handler(BaseHTTPRequestHandler):
                 {
                     "title": self.server.title,
                     "view": self.server.view.value,
+                    "markKinds": MARK_KINDS,
                     "windows": [c.window_name for c in self.server.captures],
                     "geometry": geometry,
                 }

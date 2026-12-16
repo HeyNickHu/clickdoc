@@ -8,7 +8,7 @@ from PIL import Image, ImageChops
 from clickdoc.reviewer.server import ReviewServer
 
 
-def test_review_loopback_and_shutdown(tmp_path, captures):
+def test_review_loopback_and_shutdown(tmp_path, captures, monkeypatch):
     out = tmp_path / "out"
     with ReviewServer(out, "demo", captures) as server:
         thread = threading.Thread(target=server.serve_forever, args=(0.01,), daemon=True)
@@ -29,8 +29,18 @@ def test_review_loopback_and_shutdown(tmp_path, captures):
             assert server.server_address[0] == "127.0.0.1"
             assert request("/data")[0] == 404
             assert request(url, Host="example.org")[0] == 404
+            # Upgrading the checkout during recording must not replace the UI
+            # with files that require a different version of the renderer.
+            monkeypatch.setattr(
+                "clickdoc.reviewer.server.__file__", str(tmp_path / "server.py")
+            )
+            (tmp_path / "editor.js").write_text("incompatible update", encoding="utf-8")
             assert request(url)[0] == 200
-            assert request(url + "editor.js")[0] == 200
+            status, script = request(url + "editor.js")
+            assert status == 200 and b"incompatible update" not in script
+            assert {"brush", "ellipse"} <= set(
+                json.loads(request(url + "data")[1])["markKinds"]
+            )
             assert request(url + "editor.css")[0] == 200
             assert request(url + "server.py")[0] == 404
             assert len(json.loads(request(url + "data")[1])["windows"]) == 3

@@ -115,37 +115,6 @@ function release(img) {
   img.removeAttribute('aria-busy');
 }
 
-// Provide an immediate label and hit area. Pillow's actual bounds replace
-// this estimate when the local renderer finishes, including at image edges.
-function pendingLabel(svg, mark, { width, height, scale }, cache = true) {
-  const lines = mark.text.split('\n');
-  const ratio = (mark.size || 100) / 100;
-  const size = Math.max(6, Math.round(Math.max(12, 18 * scale) * ratio)),
-    pad = Math.max(1, Math.round(6 * scale * ratio));
-  const ctx = document.createElement('canvas').getContext('2d');
-  ctx.font = size + 'px sans-serif';
-  const w = Math.ceil(Math.max(...lines.map((line) => ctx.measureText(line).width))) + 2 * pad;
-  const h = lines.length * (size + 4) - 4 + 2 * pad;
-  const x = clamp(mark.points[0], 0, Math.max(0, width - w));
-  const y = clamp(mark.points[1], 0, Math.max(0, height - h));
-  if (cache) labelBoxes.set(JSON.stringify(mark), [x, y, x + w, y + h]);
-  shape('rect', { x, y, width: w, height: h, rx: pad, fill: '#124f41' }, undefined, svg);
-  lines.forEach((line, i) =>
-    shape(
-      'text',
-      {
-        x: x + pad,
-        y: y + pad + size * 0.85 + i * (size + 4),
-        'font-size': size,
-        'font-family': 'sans-serif',
-        fill: 'white',
-      },
-      line,
-      svg,
-    ),
-  );
-}
-
 // Keep newly drawn shapes visible between pointerup and the PNG swap.
 // In particular, never uncover a new redaction, even in the thumbnail.
 function pendingLayer(img, s, editor, displayed) {
@@ -159,8 +128,7 @@ function pendingLayer(img, s, editor, displayed) {
   svg.setAttribute('aria-hidden', 'true');
   svg.classList.add('pending-marks');
   for (const mark of pending) {
-    if (mark.kind === 'text') pendingLabel(svg, mark, geometry[s.id]);
-    else if (mark.kind !== 'mask') drawMark(svg, mark, geometry[s.id].scale);
+    if (mark.kind !== 'mask') drawMark(svg, mark, geometry[s.id].scale);
   }
   // Masks must stay above pending arrows and rectangles.
   for (const mark of s.edits.marks) {
@@ -172,6 +140,11 @@ function pendingLayer(img, s, editor, displayed) {
 
 function paint(img, s, number, mode) {
   const editor = mode === 'editor';
+  // Labels stay live on the canvas. Previews and exports still use Pillow.
+  if (editor) {
+    const marks = s.edits.marks.filter((m) => m.kind !== 'text');
+    s = { ...s, edits: { ...s.edits, marks } };
+  }
   const edits = editor ? [s.edits.crop, s.edits.marks] : s.edits;
   const key = JSON.stringify([s.id, mode, editor ? null : [number, s.point], edits]);
   const previous = requests.get(img);
@@ -226,12 +199,6 @@ function paint(img, s, number, mode) {
       req.cover = null;
       img.removeAttribute('aria-busy');
       if (editor) {
-        // Keep hit boxes for unchanged text while the next image loads.
-        // Indices can shift on delete, and the input temporarily hides one label.
-        if (!writing && !gesture?.draft) {
-          const boxes = JSON.parse(r.headers.get('X-Label-Boxes') || '{}');
-          labelBoxes = new Map(Object.entries(boxes).map(([i, box]) => [rendered[i], box]));
-        }
         $('#loading').hidden = true;
         picture.hidden = false;
         picture.style.visibility = 'visible';
@@ -243,9 +210,17 @@ function paint(img, s, number, mode) {
   }
   load().catch((err) => {
     if (requests.get(img) !== req) return;
+    if (reuse && canCover) {
+      // Keep the last usable frame and pending masks. Allow retry on refresh.
+      req.key = null;
+      img.removeAttribute('aria-busy');
+      if (mode === 'thumb') delete img.dataset.version;
+      message('标注预览更新失败，可撤销后重试。' + err.message, true);
+      return;
+    }
     release(img);
     if (editor) {
-      $('#loading').textContent = '截图加载失败';
+      $('#loading').textContent = '截图加载失败，请重新选择此步骤';
       $('#loading').hidden = false;
     }
     message(err.message, true);
@@ -537,7 +512,7 @@ function markBox(id) {
   if (id === RING) return ringBounds;
   if (gesture?.draft && gesture.id === id) return gesture.box;
   const mark = step().edits.marks[id];
-  if (mark.kind === 'text') return labelBoxes.get(JSON.stringify(mark));
+  if (mark.kind === 'text') return labelBoxes.get(id);
   return ['arrow', 'brush'].includes(mark.kind) ? pathBounds(mark.points) : mark.points;
 }
 function nearPath([x, y], points, distance) {
@@ -669,16 +644,9 @@ function paintWithout(id) {
 }
 function frame() {
   const id = hovered ?? selected;
-  const box = id === null ? null : markBox(id);
+  const box = writing ? writing.box : id === null ? null : markBox(id);
   selection.hidden = true;
-  if (
-    !box ||
-    writing ||
-    crop ||
-    tool === 'crop' ||
-    (gesture && !['move', 'resize'].includes(gesture.kind))
-  )
-    return;
+  if (!box || crop || tool === 'crop' || (gesture && !['move', 'resize'].includes(gesture.kind))) return;
   const [l, t, r, b] = bounds(step()),
     f = factor();
   const [x, y, u, v] = box;
@@ -694,7 +662,8 @@ function frame() {
     height: Math.max(28, bottom - top) + 'px',
   });
   selection.hidden = false;
-  const label = id === RING ? '红圈' : labels[step().edits.marks[id].kind];
+  $('#resizeMark').hidden = !!writing;
+  const label = writing ? '文字' : id === RING ? '红圈' : labels[step().edits.marks[id].kind];
   $('#removeMark').setAttribute('aria-label', '删除' + label);
   $('#resizeMark').setAttribute('aria-label', '缩放' + label);
   $('#resizeMark').title = '拖动缩放' + label;
@@ -710,7 +679,14 @@ function deleteMark(id) {
     message('已移除红圈和编号，可在右侧恢复');
   } else if (id !== null) change(() => step().edits.marks.splice(id, 1));
 }
-$('#removeMark').onclick = () => deleteMark(hovered ?? selected);
+const removeButton = $('#removeMark');
+removeButton.onpointerdown = (e) => e.preventDefault();
+removeButton.onclick = () => {
+  if (!writing) return deleteMark(hovered ?? selected);
+  const { id } = writing;
+  finishText(true);
+  if (id !== null) deleteMark(id);
+};
 function showSize(percent) {
   slider.value = percent;
   $('#ringValue').value = percent + '%';
@@ -742,65 +718,94 @@ $('#resizeMark').onpointerdown = (e) => {
   startTransform(e, hovered ?? selected, 'resize');
 };
 
+// Display, editing and dragging share the same transparent textarea style
+// and origin. A server response must never change a label's geometry.
+const textLayer = $('#textLayer');
+const measure = document.createElement('canvas').getContext('2d');
+function placeLabel(el, mark) {
+  const { width, height, scale } = geometry[active];
+  const [l, t] = bounds(step());
+  const f = factor();
+  const ratio = (mark.size || 100) / 100;
+  const font = Math.max(6, Math.round(Math.max(12, 18 * scale) * ratio));
+  const pad = Math.max(1, Math.round(6 * scale * ratio));
+  const lines = (el.value || el.placeholder).split('\n');
+  measure.font = font + 'px ' + getComputedStyle(el).fontFamily;
+  const w = Math.min(
+    width,
+    Math.ceil(Math.max(...lines.map((line) => measure.measureText(line).width))) + 2 * pad + 3,
+  );
+  const h = Math.min(height, Math.ceil(font * 1.25 * lines.length) + 2 * pad + 1);
+  const x = clamp(mark.points[0], 0, width - w);
+  const y = clamp(mark.points[1], 0, height - h);
+  Object.assign(el.style, {
+    fontSize: font * f + 'px',
+    padding: pad * f + 'px',
+    width: w * f + 'px',
+    height: h * f + 'px',
+    left: (x - l) * f + 'px',
+    top: (y - t) * f + 'px',
+  });
+  return [x, y, x + w, y + h];
+}
+function renderLabels() {
+  labelBoxes.clear();
+  textLayer.replaceChildren();
+  step().edits.marks.forEach((m, i) => {
+    if (m.kind !== 'text' || writing?.id === i) return;
+    const label = document.createElement('textarea');
+    label.className = 'canvas-text';
+    label.readOnly = true;
+    label.tabIndex = -1;
+    label.wrap = 'off';
+    label.value = m.text;
+    label.dataset.index = i;
+    textLayer.append(label);
+    labelBoxes.set(i, placeLabel(label, m));
+  });
+  positionInput();
+}
 function positionInput() {
   if (!writing) return;
-  const [l, t] = bounds(step()),
-    f = factor();
-  const [x, y] = writing.anchor;
-  const w = picture.clientWidth,
-    h = picture.clientHeight;
-  const font = clamp((18 * geometry[active].scale * f * writing.size) / 100, 15, 72);
-  input.style.fontSize = font + 'px';
-  const count = Math.max(...input.value.split('\n').map((line) => Array.from(line).length));
-  const width = Math.min(w, Math.max(150, (count + 1) * font + 20));
-  input.style.width = width + 'px';
-  input.style.height = '0';
-  const height = Math.min(h, input.scrollHeight + 2);
-  Object.assign(input.style, {
-    left: clamp((x - l) * f, 0, w - width) + 'px',
-    top: clamp((y - t) * f, 0, h - height) + 'px',
-    height: height + 'px',
-  });
+  writing.box = placeLabel(input, writing);
+  frame();
 }
 function beginText(point, id = null) {
   if (preview) togglePreview();
   selectTool('text');
-  const s = step(),
-    mark = s.edits.marks[id];
-  writing = {
-    point,
-    id,
-    size: mark?.size || 100,
-    anchor: labelBoxes.get(JSON.stringify(mark)) || point,
-  };
+  const mark = step().edits.marks[id];
+  writing = { points: point, id, size: mark?.size || 100 };
   input.value = mark?.text || '';
   input.hidden = false;
-  // Hide the original lettering while typing without altering its undo history.
-  if (mark) paintWithout(id);
-  positionInput();
-  input.focus();
-  input.select();
+  renderLabels();
+  input.focus({ preventScroll: true });
+  input.setSelectionRange(input.value.length, input.value.length);
   $('#tip').textContent = '回车完成 · Shift + 回车换行 · Esc 取消';
 }
 function finishText(cancel = false) {
   if (!writing) return;
-  const { point, id } = writing;
+  const { points, id } = writing;
+  const text = input.value;
   writing = null;
-  const text = input.value.trim();
   input.hidden = true;
   $('#tip').textContent = tools[tool];
-  if (cancel || !text || (id !== null && step().edits.marks[id].text === text)) {
-    if (id !== null) refresh();
+  if (cancel || !text.trim() || (id !== null && step().edits.marks[id].text === text)) {
+    renderLabels();
+    selectMark(id);
     return;
   }
-  if (id === null) addMark({ kind: 'text', points: point, text });
-  else {
+  if (id === null) {
+    selectMark(null);
+    addMark({ kind: 'text', points, text });
+  } else {
     change(() => (step().edits.marks[id].text = text));
     selectMark(id);
   }
 }
 input.oninput = positionInput;
-input.onblur = () => finishText();
+input.onblur = (e) => {
+  if (e.relatedTarget !== removeButton) finishText();
+};
 input.onkeydown = (e) => {
   e.stopPropagation();
   if (e.isComposing || e.keyCode === 229) return;
@@ -815,7 +820,7 @@ document.addEventListener(
   'pointerdown',
   (e) => {
     // Let this pointerdown continue so it can start the next label.
-    if (writing && e.target !== input) finishText();
+    if (writing && e.target !== input && !removeButton.contains(e.target)) finishText();
   },
   true,
 );
@@ -892,7 +897,7 @@ function layout() {
   $('#percent').textContent = Math.round(factor * 100) + '%';
   $('#minus').disabled = factor <= 0.025;
   $('#plus').disabled = factor >= 4;
-  positionInput();
+  renderLabels();
   draw();
 }
 function magnify(value) {
@@ -1038,11 +1043,16 @@ function draw() {
   overlay.replaceChildren();
   overlay.classList.toggle('drag-mark', gesture?.kind === 'move');
   if (gesture?.draft) {
-    const mark = gesture.draft;
-    if (mark.kind === 'text') pendingLabel(overlay, mark, geometry[active], false);
-    else drawMark(overlay, mark, geometry[active].scale);
+    if (gesture.draft.kind === 'text') {
+      const label = textLayer.querySelector('[data-index="' + gesture.id + '"]');
+      if (label) gesture.box = placeLabel(label, gesture.draft);
+    } else drawMark(overlay, gesture.draft, geometry[active].scale);
+  }
+  // Mask the DOM labels too, including when a mask itself is being dragged.
+  if (labelBoxes.size || gesture?.draft) {
     for (const [i, m] of step().edits.marks.entries()) {
-      if (i !== gesture.id && m.kind === 'mask') drawMark(overlay, m, geometry[active].scale);
+      if (m.kind === 'mask' && (!gesture?.draft || i !== gesture.id))
+        drawMark(overlay, m, geometry[active].scale);
     }
   }
   drawRing();
@@ -1175,7 +1185,10 @@ function clearGesture() {
   selected = hovered = null;
   selection.hidden = true;
   clearTimeout(gesture?.hold);
-  if (gesture?.draft && !preview) paint($('#base'), step(), index() + 1, 'editor');
+  if (gesture?.draft && !preview) {
+    if (gesture.draft.kind === 'text') renderLabels();
+    else paint($('#base'), step(), index() + 1, 'editor');
+  }
   if (gesture?.kind === 'resize' && gesture.id === RING) showSize(step().edits.ring);
   gesture = null;
   crop = null;
@@ -1254,7 +1267,7 @@ function updateDrag(e) {
     if (!gesture.moved && distance < 4) return;
     const f = factor();
     if (gesture.id !== RING) {
-      if (!gesture.moved) paintWithout(gesture.id);
+      if (!gesture.moved && gesture.original.kind !== 'text') paintWithout(gesture.id);
       transformMark(gesture, Math.round(dx / f), Math.round(dy / f));
     } else if (gesture.kind === 'resize') {
       const delta = (dx + dy) / 2 / f / geometry[active].scale;
@@ -1543,6 +1556,22 @@ async function init() {
   const response = await fetch('data');
   if (!response.ok) throw Error('无法连接本地服务');
   const data = await response.json();
+  // Older local servers used to load this script directly from disk.
+  const supported = data.markKinds ?? ['mask', 'rect', 'arrow', 'text'];
+  const unavailable = [];
+  for (const [kind, name] of Object.entries(labels)) {
+    if (supported.includes(kind)) continue;
+    const button = document.querySelector('[data-tool="' + kind + '"]');
+    button.disabled = true;
+    button.title = '当前录制进程不支持' + name + '，下次启动录制时可用';
+    unavailable.push(name);
+  }
+  if (unavailable.length) {
+    message(
+      '本次录制使用旧版服务，暂不支持' + unavailable.join('、') + '。可继续编辑并导出已有步骤。',
+      true,
+    );
+  }
   geometry = data.geometry;
   doc = {
     title: data.title,

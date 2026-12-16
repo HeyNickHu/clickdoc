@@ -36,6 +36,13 @@ def run(root, browser):
             expect(get("#base")).not_to_have_attribute("aria-busy", "true")
             get("#base").evaluate("i=>i.decode()")
 
+        def text_style(label):
+            return label.evaluate("""el => {
+                const s=getComputedStyle(el), r=el.getBoundingClientRect();
+                return [r.x,r.y,r.width,r.height,s.font,s.lineHeight,s.padding,s.color,
+                        s.backgroundColor,s.textShadow,el.scrollLeft,el.scrollTop];
+            }""")
+
         def drag(x1, y1, x2, y2):
             ready()
             box = get("#overlay").bounding_box()
@@ -86,8 +93,22 @@ def run(root, browser):
                 ready()
 
         try:
+            # Simulate the old process serving a new script from disk.
+            def legacy_data(route):
+                data = route.fetch().json()
+                del data["markKinds"]
+                route.fulfill(json=data)
+
+            page.route("**/data", legacy_data)
             page.goto(server.url)
             ready()
+            expect(get("[data-tool=brush]")).to_be_disabled()
+            expect(get("[data-tool=ellipse]")).to_be_disabled()
+            expect(get("[data-tool=rect]")).to_be_enabled()
+            page.unroute("**/data", legacy_data)
+            page.reload()
+            ready()
+            expect(get("[data-tool=brush]")).to_be_enabled()
             ring = get("#overlay circle").first
             expect(ring).to_have_attribute("cx", "1550")
             drag(0.3, 0.8, 0.3, 0.8)
@@ -117,6 +138,26 @@ def run(root, browser):
             expect(ring).to_have_attribute("r", "17")
             get("#undo").click()
             assert float(ring.get_attribute("r")) > 37
+
+            # A failed redraw keeps the previous bitmap and the new mask.
+            def reject_mask(route):
+                if route.request.post_data_json["mode"] == "editor":
+                    route.fulfill(status=400, json={"error": "test rejection"})
+                else:
+                    route.continue_()
+
+            page.route("**/render", reject_mask)
+            initial_src = get("#base").get_attribute("src")
+            get("[data-tool=mask]").click()
+            drag(0.35, 0.26, 0.43, 0.38)
+            expect(get("#notice")).to_contain_text("test rejection")
+            expect(get("#base")).to_have_attribute("src", initial_src)
+            expect(get("#picture .pending-marks rect")).to_be_visible()
+            expect(get("#loading")).to_be_hidden()
+            page.unroute("**/render", reject_mask)
+            get("#undo").click()
+            ready()
+            expect(get("#picture .pending-marks")).to_have_count(0)
             get("#name").fill("点击新建项目")
             get("#desc").fill("在工作台右上角，点击「New project」。")
             get("#window").fill("")
@@ -161,15 +202,26 @@ def run(root, browser):
             ready()
             get('[aria-label="修改标注文字"]').click()
             get("#labelText").fill("新建项目")
-            # Re-open the new text before Pillow returns the final metrics.
+            # Text stays in place during editing and while thumbnails render.
+            style = text_style(editor)
             with server.preview_slots, server.preview_slots:
                 editor.press("Enter")
-                label = get("#picture .pending-marks text")
-                expect(label).to_have_text("新建项目")
+                label = get("#textLayer .canvas-text").first
+                expect(label).to_have_value("新建项目")
+                assert text_style(label) == style
                 box = label.bounding_box()
                 page.mouse.click(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
                 expect(editor).to_be_focused()
                 expect(editor).to_have_value("新建项目")
+                assert text_style(editor) == style
+            expect(get("#removeMark")).to_have_attribute("aria-label", "删除文字")
+            get("#removeMark").click()
+            expect(editor).to_be_hidden()
+            expect(get("#marks .mark")).to_have_count(3)
+            get("#undo").click()
+            expect(get("#marks .mark")).to_have_count(4)
+            get('[aria-label="修改标注文字"]').click()
+            assert text_style(editor) == style
             editor.fill("取消")
             editor.press("Escape")
             ready()
@@ -186,6 +238,11 @@ def run(root, browser):
             expect(editor).to_be_focused()
             assert editor.bounding_box()["x"] > first["x"] + 100
             expect(get("#marks .mark")).to_have_count(4)
+            editor.fill("未提交")
+            get("#removeMark").click()
+            expect(editor).to_be_hidden()
+            expect(get("#marks .mark")).to_have_count(4)
+            drag(0.54, 0.75, 0.54, 0.75)
             editor.fill("连续输入")
             drag(0.22, 0.75, 0.22, 0.75)
             expect(editor).to_be_focused()

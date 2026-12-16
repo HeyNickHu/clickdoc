@@ -10,6 +10,7 @@ from .annotator import RED, annotate_click
 
 Box = tuple[int, int, int, int]
 MASK = "#171c1b"
+MARK_KINDS = ("mask", "rect", "ellipse", "arrow", "text", "brush")
 
 
 @dataclass(frozen=True)
@@ -60,7 +61,7 @@ def parse_edits(data: dict, size: tuple[int, int]) -> Edits:
     marks = []
     for item in items:
         kind = item.get("kind") if isinstance(item, dict) else None
-        if kind not in ("mask", "rect", "ellipse", "arrow", "text", "brush"):
+        if kind not in MARK_KINDS:
             raise ValueError("不支持的标注")
         points = coordinates(
             item.get("points"),
@@ -122,11 +123,16 @@ def _paint(
             top = max(0, min(y, image.height - h))
             rect = (left, top, left + w, top + h)
             if label_boxes is not None:
-                # Hit testing uses Pillow's actual font metrics, including edge clamping.
+                # Report the final bounds after clamping to image edges.
                 label_boxes[i] = rect
-            draw.rounded_rectangle(rect, radius=pad, fill="#124f41")
+            # Leave the screenshot visible between and around the glyphs.
             draw.multiline_text(
-                (left + pad - box[0], top + pad - box[1]), mark.text, fill="white", font=font
+                (left + pad - box[0], top + pad - box[1]),
+                mark.text,
+                fill="#083f34",
+                font=font,
+                stroke_width=max(1, round(scale * mark.size / 100)),
+                stroke_fill="white",
             )
         elif mark.kind in ("rect", "ellipse"):
             x, y, u, v = mark.points

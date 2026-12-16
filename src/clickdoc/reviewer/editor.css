@@ -580,6 +580,7 @@ fieldset {
 }
 #selection {
   position: absolute;
+  z-index: 1;
   border-radius: 4px;
   outline: 1px solid #168467;
   box-shadow: 0 0 0 2px #fff9;
@@ -648,24 +649,36 @@ fieldset {
   text-align: right;
   font-variant-numeric: tabular-nums;
 }
-#labelText {
+#textLayer {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+#picture .canvas-text {
   position: absolute;
   resize: none;
+  overflow: hidden;
+  appearance: none;
   min-height: 0;
-  padding: 5px 8px;
-  border-radius: 5px;
-  border: 1px solid #16775c;
-  outline: 1px solid white;
+  border: 0;
+  outline: 0;
+  border-radius: 0;
+  box-shadow: none;
   background: transparent;
-  box-shadow: 0 2px 7px #0d302c2b;
   color: #083f34;
   text-shadow:
     0 0 2px white,
-    0 0 4px white,
-    1px 1px 1px white,
-    -1px -1px 1px white;
-  line-height: 1.35;
-  font-weight: 600;
+    1px 0 white,
+    -1px 0 white,
+    0 1px white,
+    0 -1px white;
+  font:
+    400 16px/1.25 'Hiragino Sans GB',
+    'Microsoft YaHei',
+    'Noto Sans CJK SC',
+    sans-serif;
+  white-space: pre;
   user-select: text;
 }
 #labelText::placeholder {

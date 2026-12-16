@@ -7,7 +7,7 @@ from PIL import Image, ImageChops, ImageColor
 from PIL.PngImagePlugin import PngInfo
 
 from clickdoc.editing import MASK, parse_edits
-from clickdoc.exporter import export_guide, preview_documents
+from clickdoc.exporter import Step, export_guide, preview_documents
 from clickdoc.recorder import Capture
 from clickdoc.reviewer.server import _parse
 
@@ -188,3 +188,21 @@ def test_scaled_text_and_stroke_under_mask(captures):
         assert image.getpixel((100, 140)) == (237, 36, 54)
         assert (image.getpixel((100, 143)) == (237, 36, 54)) == (size == 200)
     assert boxes[0][2] < boxes[1][2] and boxes[0][3] < boxes[1][3]
+
+
+def test_transparent_text_in_export(captures, tmp_path):
+    original = captures[1]
+    mark = {"kind": "text", "points": [15, 20], "text": "ABC  XYZ"}
+    edits = parse_edits({"marks": [mark], "ring": 0}, (320, 180))
+    capture = replace(original, edits=edits)
+    boxes = {}
+    base = original.render(None)
+    rendered = capture.render(None, label_boxes=boxes)
+    left, top, right, bottom = boxes[0]
+    assert rendered.getpixel((left + 2, top + 2)) == base.getpixel((left + 2, top + 2))
+    assert rendered.getpixel((right - 2, bottom - 2)) == base.getpixel((right - 2, bottom - 2))
+    assert ImageChops.difference(rendered, base).getbbox()
+    assert (18, 79, 65) not in [c for _, c in rendered.getcolors(100000)]
+    export_guide(tmp_path / "text", "Demo", [Step(capture)])
+    with Image.open(tmp_path / "text/assets/step_01.png") as saved:
+        assert not ImageChops.difference(saved, rendered).getbbox()
