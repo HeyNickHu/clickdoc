@@ -1,17 +1,19 @@
 <div align="center">
-  <img src="src/clickdoc/reviewer/app.png" width="88" alt="clickdoc">
-  <h1>clickdoc</h1>
-  <p><strong>操作一遍，写好一份图文指南。</strong></p>
-  <p>macOS 桌面应用 · 跨平台 Python CLI · MIT</p>
-  <p><a href="README.en.md">English</a> · <a href="docs/guide.zh-CN.md">完整使用手册</a> · <a href="CHANGELOG.md">更新日志</a></p>
-  <p><strong><a href="https://github.com/HeyNickHu/clickdoc/releases/download/v0.5.0/clickdoc-0.5.0-macos-arm64.dmg">下载 Mac 版 · Apple 芯片</a></strong>　·　macOS 13+　·　v0.5.0</p>
+  <h1><img src="src/clickdoc/reviewer/app.png" width="42" align="middle" alt=""> clickdoc</h1>
+  <p><strong>操作一遍，自动生成图文教程。</strong></p>
+  <p>每次有效点击自动截图、圈出位置并编号。全程在本机处理，无需账号或 AI 服务。</p>
+  <a href="https://github.com/HeyNickHu/clickdoc/releases/download/v0.5.0/clickdoc-0.5.0-macos-arm64.dmg"><img src="docs/download-mac.svg" width="180" alt="下载 clickdoc v0.5.0 Mac 版 DMG"></a>
+  <p>Apple 芯片 · macOS 13+ · v0.5.0 · <a href="#安装-mac-版">首次打开说明</a></p>
+  <p><a href="README.en.md">English</a> · <a href="#命令行安装">跨平台 CLI</a> · <a href="https://github.com/HeyNickHu/clickdoc/releases/download/v0.5.0/clickdoc-example.pdf">示例 PDF</a> · <a href="docs/guide.zh-CN.md">使用手册</a> · <a href="CHANGELOG.md">更新日志</a> · <a href="LICENSE">MIT</a></p>
 </div>
 
-clickdoc 在每次有效点击时截取目标窗口，自动圈出点击位置并标上步骤编号。去掉多余步骤，补上关键说明，就能把同一次操作整理成团队入门手册、产品教程或客服答复。
-
-**30 秒演示**　从「新建录制」到导出指南。看板上的三次点击，自动变成三个带编号的图文步骤。
+**30 秒演示**　从新建录制到导出指南，看板上的三次点击变成三个带编号的步骤。
 
 ![选择 Orbit 窗口，倒计时后创建任务，用悬浮条结束录制，修改步骤标题、添加箭头，预览并导出 Markdown、HTML 和 PDF](docs/walkthrough.gif)
+
+**下载演示成品**　[PDF（3 页）](https://github.com/HeyNickHu/clickdoc/releases/download/v0.5.0/clickdoc-example.pdf) · [单文件 HTML](https://github.com/HeyNickHu/clickdoc/releases/download/v0.5.0/clickdoc-example.html) · [Markdown 和配图（ZIP）](https://github.com/HeyNickHu/clickdoc/releases/download/v0.5.0/clickdoc-example-markdown.zip)
+
+任选一种即可查看《如何在看板中创建任务》，无需安装 clickdoc。解压 Markdown 版后，请将 `README.md` 和 `assets/` 放在一起。
 
 演示使用虚构的 Orbit 看板和示例目录，倒计时与悬浮条按 Mac 版界面还原。
 
@@ -59,6 +61,17 @@ clickdoc record -t "创建第一个项目" -o ./first-guide
 | 提交到代码仓库 | Markdown | `README.md` 和同目录的 `assets/` |
 | 离线发送给同事 | HTML | `guide.html`，图片已内嵌 |
 | 打印或归档 | A4 PDF | `guide.pdf`，支持分页预览 |
+
+## 同类工具对比
+
+| 工具 | 录制方式 | 分享与导出 |
+| --- | --- | --- |
+| **clickdoc** | Mac 桌面应用，或在 macOS、Windows、Linux（X11）使用 CLI | 本机生成 Markdown 和配图、单文件 HTML、A4 PDF |
+| [Scribe](https://scribe.com/pricing) | Basic 支持网页录制，Pro Personal 支持桌面录制 | 链接分享与嵌入，Pro Personal 可导出 PDF、HTML、Markdown |
+| [FlowDoc](https://github.com/avin045/FlowDoc#readme) | Windows 桌面版、Linux 源码构建版或 Chrome、Edge 扩展 | PDF、Word、HTML、Markdown |
+| [StepCast](https://github.com/markusleben/StepCast#readme) | macOS 菜单栏应用 | HTML、Markdown、PDF |
+
+如果要给同事发一份内网操作指南，可以在 clickdoc 里给敏感字段打码，核对预览后只发送 `guide.html`。收件人用浏览器离线打开即可。
 
 ## 平台与隐私
 

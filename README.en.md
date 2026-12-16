@@ -1,17 +1,19 @@
 <div align="center">
-  <img src="src/clickdoc/reviewer/app.png" width="88" alt="clickdoc">
-  <h1>clickdoc</h1>
-  <p><strong>Turn a walkthrough into an illustrated guide.</strong></p>
-  <p>macOS app · Cross-platform Python CLI · MIT</p>
-  <p><a href="README.md">简体中文</a> · <a href="docs/guide.zh-CN.md">Chinese manual</a> · <a href="CHANGELOG.md">Changelog</a></p>
-  <p><strong><a href="https://github.com/HeyNickHu/clickdoc/releases/download/v0.5.0/clickdoc-0.5.0-macos-arm64.dmg">Download for Mac · Apple silicon</a></strong>　·　macOS 13+　·　v0.5.0</p>
+  <h1><img src="src/clickdoc/reviewer/app.png" width="42" align="middle" alt=""> clickdoc</h1>
+  <p><strong>Turn clicks into step-by-step guides.</strong></p>
+  <p>Each recorded click gets a screenshot, a red ring and a step number. Everything runs locally, without an account or AI service.</p>
+  <a href="https://github.com/HeyNickHu/clickdoc/releases/download/v0.5.0/clickdoc-0.5.0-macos-arm64.dmg"><img src="docs/download-mac-en.svg" width="220" alt="Download clickdoc v0.5.0 for Mac (DMG)"></a>
+  <p>Apple silicon · macOS 13+ · v0.5.0 · <a href="#install-on-mac">First launch</a></p>
+  <p><a href="README.md">简体中文</a> · <a href="#cli-installation">Cross-platform CLI</a> · <a href="https://github.com/HeyNickHu/clickdoc/releases/download/v0.5.0/clickdoc-example.pdf">Sample PDF</a> · <a href="docs/guide.zh-CN.md">Manual (Chinese)</a> · <a href="CHANGELOG.md">Changelog</a> · <a href="LICENSE">MIT</a></p>
 </div>
-
-Each accepted click captures your target window and adds a numbered ring. Remove detours, add a few notes and share the result as an onboarding guide, a product tutorial or a support reply.
 
 **30-second demo** · Watch three clicks on a task board turn into three numbered steps, then edit and export the guide.
 
 ![Select the Orbit window, create a task after the countdown, stop recording from the floating toolbar, rename a step, draw an arrow, preview the guide and export Markdown, HTML and PDF](docs/walkthrough.gif)
+
+**Download the sample guide** · [PDF (3 pages)](https://github.com/HeyNickHu/clickdoc/releases/download/v0.5.0/clickdoc-example.pdf) · [Standalone HTML](https://github.com/HeyNickHu/clickdoc/releases/download/v0.5.0/clickdoc-example.html) · [Markdown and images (ZIP)](https://github.com/HeyNickHu/clickdoc/releases/download/v0.5.0/clickdoc-example-markdown.zip)
+
+Pick any format to see the finished task creation guide in Chinese. No installation required. For Markdown, unzip the archive and keep `README.md` next to `assets/`.
 
 The demo includes English captions over the Chinese interface. It uses a fictional Orbit board, a sample folder and recreations of the Mac countdown and floating toolbar.
 
@@ -59,6 +61,17 @@ With uv, run `uv run clickdoc record`. Run `clickdoc` alone to open the project 
 | Code repository | Markdown | `README.md` and the adjacent `assets/` directory |
 | Offline reading | HTML | `guide.html` with embedded images |
 | Printing and archiving | A4 PDF | `guide.pdf` with page previews in the editor |
+
+## Compare documentation tools
+
+| Tool | Capture | Sharing and export |
+| --- | --- | --- |
+| **clickdoc** | Mac app or CLI on macOS, Windows and Linux (X11) | Local Markdown with images, standalone HTML and A4 PDF |
+| [Scribe](https://scribe.com/pricing) | Web on Basic, desktop on Pro Personal | Links and embeds, plus PDF, HTML and Markdown on Pro Personal |
+| [FlowDoc](https://github.com/avin045/FlowDoc#readme) | Windows app, Linux source build or Chrome and Edge extensions | PDF, Word, HTML and Markdown |
+| [StepCast](https://github.com/markusleben/StepCast#readme) | macOS menu bar app | HTML, Markdown and PDF |
+
+For an internal walkthrough, mask sensitive fields in clickdoc, check the preview and send just `guide.html`. Your teammate can open it offline in a browser.
 
 ## Working with projects
 
