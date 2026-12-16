@@ -115,7 +115,7 @@ class Desktop:
                 self.server.recording(
                     None,
                     "record",
-                    {"title": datetime.now().strftime("操作指南 %m-%d %H.%M")},
+                    {"title": f"操作指南 {datetime.now():%m-%d %H.%M}"},
                     native=True,
                 )
                 return
