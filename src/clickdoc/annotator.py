@@ -6,6 +6,8 @@ from math import ceil
 from PIL import Image, ImageDraw, ImageFont
 
 RED = "#ed2436"
+COLORS = (RED, "#2563eb", "#09854f", "#ffce19", "#171c1b", "#ffffff")
+LIGHT = ("#ffce19", "#ffffff")
 SS = 3
 
 
@@ -31,6 +33,7 @@ def annotate_click(
     *,
     scale: float = 1.0,
     ring_percent: int = 100,
+    color: str = RED,
 ) -> Image.Image:
     """Return a marked copy. Coordinates are screenshot pixels, scale is pixels per point."""
     if not 50 <= ring_percent <= 300:
@@ -66,15 +69,16 @@ def annotate_click(
         draw.ellipse((cx - radius, cy - radius, cx + radius, cy + radius), **style)
 
     unit = SS * scale
-    circle(x, y, r + scale, outline="white", width=round(5 * unit))
-    circle(x, y, r, outline=RED, width=round(3 * unit))
-    circle(bx, by, badge, fill=RED, outline="white", width=round(2 * unit))
+    contrast = "#171c1b" if color in LIGHT else "white"
+    circle(x, y, r + scale, outline=contrast, width=round(5 * unit))
+    circle(x, y, r, outline=color, width=round(3 * unit))
+    circle(bx, by, badge, fill=color, outline=contrast, width=round(2 * unit))
     font = _font(round(16 * unit))
     l, t, right, bottom = draw.textbbox((0, 0), text, font=font)
     draw.text(
         ((bx - left) * SS - (l + right) / 2, (by - top) * SS - (t + bottom) / 2),
         text,
-        "white",
+        contrast,
         font,
     )
     patch = patch.resize((width, height), Image.Resampling.LANCZOS)

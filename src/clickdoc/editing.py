@@ -6,10 +6,11 @@ from functools import lru_cache
 
 from PIL import Image, ImageDraw, ImageFont
 
-from .annotator import RED, annotate_click
+from .annotator import COLORS, LIGHT, RED, annotate_click
 
 Box = tuple[int, int, int, int]
 MASK = "#171c1b"
+STROKES = (2, 3, 4, 6, 9)
 MARK_KINDS = ("mask", "rect", "ellipse", "arrow", "text", "brush")
 
 
@@ -19,6 +20,8 @@ class Mark:
     points: tuple[int, ...]
     text: str = ""
     size: int = 100  # Text size or brush width, in percent.
+    color: str = RED
+    stroke: int = 3
 
 
 @dataclass(frozen=True)
@@ -26,6 +29,7 @@ class Edits:
     crop: Box | None = None
     marks: tuple[Mark, ...] = ()
     ring: int = 100  # Percentage of the default radius. Zero hides the ring and badge.
+    ring_color: str = RED
 
 
 def parse_edits(data: dict, size: tuple[int, int]) -> Edits:
@@ -80,11 +84,18 @@ def parse_edits(data: dict, size: tuple[int, int]) -> Edits:
         size = item.get("size", 100)
         if type(size) is not int or not 50 <= size <= 400:
             raise ValueError("标注大小无效")
-        marks.append(Mark(kind, points, text, size))
+        color = item.get("color", RED)
+        stroke = item.get("stroke", 4 if kind == "brush" else 3)
+        if color not in COLORS or type(stroke) is not int or stroke not in STROKES:
+            raise ValueError("标注颜色或线宽无效")
+        marks.append(Mark(kind, points, text, size, color, stroke))
     ring = data.get("ring", 100)
     if type(ring) is not int or (ring != 0 and not 50 <= ring <= 300):
         raise ValueError("无效的红圈大小")
-    return Edits(crop, tuple(marks), ring)
+    ring_color = data.get("ringColor", RED)
+    if ring_color not in COLORS:
+        raise ValueError("点击圈颜色无效")
+    return Edits(crop, tuple(marks), ring, ring_color)
 
 
 @lru_cache(maxsize=10)
@@ -111,8 +122,8 @@ def _paint(
     label_boxes: dict[int, Box] | None,
 ):
     draw = ImageDraw.Draw(image)
-    stroke = max(2, round(3 * scale))
     for i, mark in enumerate(marks):
+        stroke = max(2, round(mark.stroke * scale))
         if mark.kind == "text":
             font = _label_font(max(6, round(max(12, 18 * scale) * mark.size / 100)))
             pad = max(1, round(6 * scale * mark.size / 100))
@@ -129,34 +140,36 @@ def _paint(
             draw.multiline_text(
                 (left + pad - box[0], top + pad - box[1]),
                 mark.text,
-                fill=RED,
+                fill=mark.color,
                 font=font,
                 stroke_width=max(1, round(scale * mark.size / 100)),
-                stroke_fill="white",
+                stroke_fill=MASK if mark.color in LIGHT else "white",
             )
         elif mark.kind in ("rect", "ellipse"):
             x, y, u, v = mark.points
             outline = draw.rectangle if mark.kind == "rect" else draw.ellipse
-            outline((x, y, u - 1, v - 1), outline=RED, width=stroke)
+            outline((x, y, u - 1, v - 1), outline=mark.color, width=stroke)
         elif mark.kind == "brush":
             path = mark.points
-            width = max(2, round(4 * scale * mark.size / 100))
+            width = max(2, round(mark.stroke * scale * mark.size / 100))
             if len(path) > 2:
-                draw.line(path, fill=RED, width=width, joint="curve")
+                draw.line(path, fill=mark.color, width=width, joint="curve")
             radius = (width - 1) / 2
             for x, y in (path[:2], path[-2:]):
-                draw.ellipse((x - radius, y - radius, x + radius, y + radius), fill=RED)
+                draw.ellipse((x - radius, y - radius, x + radius, y + radius), fill=mark.color)
         elif mark.kind == "arrow":
             x, y, u, v = mark.points
             length = math.hypot(u - x, v - y)
             if length == 0:
                 continue
             dx, dy = (u - x) / length, (v - y) / length
-            head = min(length * 0.65, 16 * scale)
+            head = min(length * 0.65, (10 + 2 * mark.stroke) * scale)
             a, b = u - head * dx, v - head * dy
             r = head * 0.48
-            draw.line((x, y, a + dx, b + dy), fill=RED, width=stroke)
-            draw.polygon([(u, v), (a - r * dy, b + r * dx), (a + r * dy, b - r * dx)], fill=RED)
+            draw.line((x, y, a + dx, b + dy), fill=mark.color, width=stroke)
+            draw.polygon(
+                [(u, v), (a - r * dy, b + r * dx), (a + r * dy, b - r * dx)], fill=mark.color
+            )
     # Paint solid masks over all user annotations before deriving either output.
     for mark in marks:
         if mark.kind == "mask":
@@ -190,4 +203,12 @@ def render(
         x, y = x - left, y - top
     if number is None or not edits.ring:
         return image
-    return annotate_click(image, x, y, step_num=number, scale=scale, ring_percent=edits.ring)
+    return annotate_click(
+        image,
+        x,
+        y,
+        step_num=number,
+        scale=scale,
+        ring_percent=edits.ring,
+        color=edits.ring_color,
+    )

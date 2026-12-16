@@ -14,7 +14,8 @@ from pathlib import Path
 
 from PIL import Image
 
-from ..editing import MARK_KINDS, parse_edits
+from ..annotator import COLORS, LIGHT
+from ..editing import MARK_KINDS, STROKES, parse_edits
 from ..exporter import Step, export_guide, preview_documents
 from ..recorder import Capture, View
 
@@ -82,6 +83,32 @@ def _parse(data: dict, captures: list[Capture]) -> tuple[str, list[Step]]:
     return title, steps
 
 
+def _validate_draft(data: dict, captures: list[Capture]):
+    """A restored document also needs editor fields omitted by older export clients."""
+    doc = data.get("doc")
+    _parse(doc, captures)
+    revision = data.get("revision")
+    active = data.get("active")
+    if type(revision) is not int or not 1 <= revision < 2**53:
+        raise ValueError("草稿版本无效")
+    if type(active) is not int or not any(s["id"] == active for s in doc["steps"]):
+        raise ValueError("当前步骤无效")
+    for step in doc["steps"]:
+        if not {"window", "view", "point", "edits"} <= step.keys():
+            raise ValueError("草稿字段不完整")
+        if not {"marks", "ring"} <= step["edits"].keys():
+            raise ValueError("编辑数据不完整")
+        seen = set()
+        for mark in step["edits"]["marks"]:
+            number = mark.get("listNo")
+            if type(number) is not int or not 1 <= number <= 10**9:
+                raise ValueError("标注编号无效")
+            key = mark["kind"], number
+            if key in seen:
+                raise ValueError("标注编号重复")
+            seen.add(key)
+
+
 class ReviewServer(ThreadingHTTPServer):
     daemon_threads = False
 
@@ -96,6 +123,7 @@ class ReviewServer(ThreadingHTTPServer):
         self.lock = threading.Lock()
         self.preview_slots = threading.Semaphore(2)
         self.exported = False
+        self.draft: dict | None = None
         super().__init__(("127.0.0.1", 0), Handler)
         self.host = f"127.0.0.1:{self.server_port}"
         self.url = f"http://{self.host}{self.prefix}"
@@ -174,6 +202,10 @@ class Handler(BaseHTTPRequestHandler):
                     "title": self.server.title,
                     "view": self.server.view.value,
                     "markKinds": MARK_KINDS,
+                    "palette": COLORS,
+                    "lightColors": LIGHT,
+                    "strokes": STROKES,
+                    "draft": self.server.draft,
                     "windows": [c.window_name for c in self.server.captures],
                     "geometry": geometry,
                 }
@@ -191,7 +223,7 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         server = self.server
         route = self._route()
-        if route not in ("export", "render", "document"):
+        if route not in ("export", "render", "document", "draft"):
             return self.send_error(404)
         if (
             self.headers.get("Origin") not in (None, f"http://{server.host}")
@@ -205,6 +237,16 @@ class Handler(BaseHTTPRequestHandler):
             data = json.loads(self.rfile.read(size))
             if not isinstance(data, dict):
                 raise TypeError("格式无效")
+            if route == "draft":
+                _validate_draft(data, server.captures)
+                with server.lock:
+                    # A slower request must never overwrite a more recent edit.
+                    if server.exported or (
+                        server.draft and data["revision"] <= server.draft["revision"]
+                    ):
+                        return self._json({"error": "草稿已更新，请检查其他审核页"}, 409)
+                    server.draft = data
+                return self._json({"revision": data["revision"]})
             if route == "render":
                 number, mode = data.get("number"), data.get("mode")
                 if (
@@ -231,6 +273,7 @@ class Handler(BaseHTTPRequestHandler):
             except (OSError, ValueError) as exc:
                 return self._json({"error": str(exc)}, 500)
             server.exported = True
+            server.draft = None
         try:
             self._json({"output": str(server.output)})
         finally:
@@ -246,7 +289,9 @@ def review(
 ):
     with ReviewServer(output, title, captures, view) as server:
         report(f"请在浏览器审核，若未自动打开请访问 {server.url}")
-        report("请保持终端运行。再次按 Ctrl+C 将放弃本次录制。")
+        report(
+            "草稿自动保存在本机内存中，可用原链接恢复。请保持终端运行，再按 Ctrl+C 将放弃录制和草稿。"
+        )
         try:
             webbrowser.open(server.url)
         except webbrowser.Error:

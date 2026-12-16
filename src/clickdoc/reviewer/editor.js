@@ -18,6 +18,8 @@ const icons = {
   arrow: 'M4 20 20 4M8 4h12v12',
   rect: 'M3 5h18v14H3z',
   text: 'M4 8V4h16v4M12 4v16M8 20h8',
+  expand: 'M14 4h6v6m0-6-7 7M10 20H4v-6m0 6 7-7',
+  collapse: 'M20 4l-7 7m0-6v6h6M4 20l7-7m0 6v-6H5',
   fit: 'M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6',
   minus: 'M5 12h14',
   plus: 'M5 12h14M12 5v14',
@@ -245,10 +247,96 @@ function discard(root) {
     release(img);
   });
 }
+// Drafts belong to the running recorder. No screenshots or text go into browser storage.
+let draftRevision = 0,
+  draftTimer;
+const draftStatus = $('#draftStatus');
+function draftState(text, error = '') {
+  draftStatus.classList.toggle('error', !!error);
+  draftStatus.disabled = !error;
+  draftStatus.title = error ? error + '，点击重试' : '草稿仅在本机审核期间可用，请保持终端运行';
+  draftStatus.querySelector('i').innerHTML = icon(error ? 'redo' : 'check');
+  draftStatus.querySelector('span').textContent = text;
+}
+function scheduleDraft() {
+  if (!doc || draftStatus.hidden) return;
+  ++draftRevision;
+  draftState('保存中…');
+  // Throttle instead of waiting indefinitely for a pause in typing.
+  draftTimer ??= setTimeout(saveDraft, 300);
+}
+function draftDocument() {
+  if (!writing || !input.value.trim()) return doc;
+  // Include in-progress text without committing it or changing undo history.
+  const { id, color, points } = writing;
+  const current = step();
+  const marks = current.edits.marks.slice();
+  const text = input.value;
+  if (id !== null) marks[id] = { ...marks[id], text, color };
+  else if (marks.length < 100)
+    marks.push({
+      kind: 'text',
+      points,
+      text,
+      color,
+      listNo: (lastMarkNumber.get(active + '/text') || 0) + 1,
+    });
+  return {
+    ...doc,
+    steps: doc.steps.map((s) => (s === current ? { ...s, edits: { ...s.edits, marks } } : s)),
+  };
+}
+async function saveDraft() {
+  clearTimeout(draftTimer);
+  draftTimer = null;
+  if (!doc) return;
+  const revision = draftRevision;
+  const body = JSON.stringify({ revision, active, doc: draftDocument() });
+  try {
+    const response = await fetch('draft', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body,
+      keepalive: new Blob([body]).size < 64000,
+    });
+    if (!response.ok) throw Error((await response.json()).error);
+    if (revision === draftRevision && doc) draftState('草稿已保存');
+  } catch (err) {
+    if (revision === draftRevision && doc) draftState('保存失败', err.message);
+  }
+}
+draftStatus.onclick = () => {
+  scheduleDraft();
+  saveDraft();
+};
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden && draftTimer) saveDraft();
+});
+window.addEventListener('pagehide', () => {
+  if (draftTimer) saveDraft();
+});
+function initDraft(data) {
+  if (!('draft' in data)) return;
+  draftStatus.hidden = false;
+  const saved = data.draft;
+  if (!saved) return draftState('自动保存');
+  doc = saved.doc;
+  active = saved.active;
+  draftRevision = saved.revision;
+  for (const step of doc.steps) {
+    for (const mark of step.edits.marks) {
+      const key = step.id + '/' + mark.kind;
+      lastMarkNumber.set(key, Math.max(lastMarkNumber.get(key) || 0, mark.listNo));
+    }
+  }
+  draftState('草稿已恢复');
+}
+
 function snapshot() {
   return JSON.stringify({ doc, active });
 }
 function remember(key = null) {
+  scheduleDraft();
   if (!key || group !== key) {
     past.push(snapshot());
     if (past.length > 80) past.shift();
@@ -265,6 +353,7 @@ function historyChange(from, to) {
   if (!from.length || busy) return;
   to.push(snapshot());
   ({ doc, active } = JSON.parse(from.pop()));
+  scheduleDraft();
   group = null;
   checked.clear();
   batch = false;
@@ -284,6 +373,7 @@ function choose(id) {
   group = null;
   active = id;
   zoom = null;
+  scheduleDraft();
   refresh();
 }
 function orderButtons() {
@@ -501,6 +591,77 @@ let selected = null,
   labelBoxes = new Map(),
   writing = null;
 
+// A selection edits one existing mark. With no selection these are drawing defaults.
+const red = '#ed2436';
+let lightColors = [];
+const defaults = { color: red };
+const hasStroke = (kind) => ['brush', 'rect', 'ellipse', 'arrow'].includes(kind);
+const strokeOf = (m) => m.stroke ?? (m.kind === 'brush' ? 4 : 3);
+function drawingStyle(kind) {
+  if (kind === 'mask' || kind === 'crop') return {};
+  return hasStroke(kind) ? { ...defaults } : { color: defaults.color };
+}
+function initStyles(data) {
+  if (!data.palette) return;
+  lightColors = data.lightColors;
+  function option(group, key, value, title) {
+    const button = document.createElement('button');
+    button.title = title;
+    button.setAttribute('aria-label', title);
+    button.dataset[key] = value;
+    button.style.setProperty(
+      key === 'color' ? '--swatch' : '--stroke',
+      key === 'color' ? value : value + 'px',
+    );
+    button.onclick = () => setStyle(key, value);
+    $(group).append(button);
+  }
+  const names = ['红色', '蓝色', '绿色', '黄色', '黑色', '白色'];
+  data.palette.forEach((color, i) => option('#colors', 'color', color, names[i]));
+  data.strokes.forEach((width) => option('#strokes', 'stroke', width, '线宽 ' + width));
+  $('#styles').hidden = false;
+  $('#styles').onpointerdown = (e) => {
+    if (writing) e.preventDefault();
+  };
+}
+function syncStyles() {
+  if (!doc || $('#styles').hidden) return;
+  const mark = writing || step().edits.marks[selected];
+  const kind = writing ? 'text' : selected === RING ? 'ring' : mark?.kind || tool;
+  const color =
+    kind === 'ring' ? step().edits.ringColor || red : mark ? mark.color || red : defaults.color;
+  const width = strokeOf(mark || { ...defaults, kind });
+  for (const b of $$('#colors button')) {
+    b.disabled = ['mask', 'crop'].includes(kind);
+    b.setAttribute('aria-pressed', !b.disabled && b.dataset.color === color);
+  }
+  for (const b of $$('#strokes button')) {
+    b.disabled = !hasStroke(kind) && kind !== 'move';
+    b.setAttribute('aria-pressed', !b.disabled && Number(b.dataset.stroke) === width);
+  }
+}
+function setStyle(key, value) {
+  if (gesture || crop || busy) return;
+  if (writing) {
+    writing.color = value;
+    if (writing.id === null) defaults.color = value;
+    positionInput();
+    scheduleDraft();
+  } else if (selected === null) {
+    defaults[key] = value;
+  } else {
+    const id = selected;
+    const target = id === RING ? step().edits : step().edits.marks[id];
+    const prop = id === RING ? 'ringColor' : key;
+    if ((key === 'stroke' ? strokeOf(target) : target[prop] || red) === value) return;
+    change(() => {
+      target[prop] = value;
+    });
+    selectMark(id);
+  }
+  syncStyles();
+}
+
 // Every gesture starts from a fixed snapshot in original screenshot pixels.
 // A drag updates only the overlay. One history entry is recorded on release.
 function pathBounds(points) {
@@ -557,7 +718,9 @@ function hitMark(p) {
   for (let i = marks.length - 1; i >= 0; i--) {
     const m = marks[i];
     if (m.kind === 'arrow' || m.kind === 'brush') {
-      if (nearPath(p, m.points, tolerance + (2 * geometry[active].scale * (m.size || 100)) / 100))
+      if (
+        nearPath(p, m.points, tolerance + (strokeOf(m) * geometry[active].scale * (m.size || 100)) / 200)
+      )
         return i;
       continue;
     }
@@ -689,7 +852,7 @@ function frame() {
     }
   }
   $('#resizeMark').hidden = !!writing;
-  const label = writing ? '文字' : id === RING ? '红圈' : labels[step().edits.marks[id].kind];
+  const label = writing ? '文字' : id === RING ? '点击圈' : labels[step().edits.marks[id].kind];
   $('#removeMark').setAttribute('aria-label', '删除' + label);
   $('#resizeMark').setAttribute('aria-label', '缩放' + label);
   $('#resizeMark').title = '拖动缩放' + label;
@@ -697,6 +860,14 @@ function frame() {
 function selectMark(id) {
   hovered = null;
   selected = id;
+  if (!writing) {
+    const copy = navigator.platform.includes('Mac') ? '⌘D' : 'Ctrl+D';
+    $('#tip').textContent =
+      id === null
+        ? tools[tool]
+        : '方向键微调 · ' + (id === RING ? '' : copy + ' 复制 · ') + 'Delete 删除';
+  }
+  syncStyles();
   frame();
   if (highlightedRow && !$('#properties').matches(':hover'))
     revealRow($('#properties .fields'), highlightedRow);
@@ -704,7 +875,7 @@ function selectMark(id) {
 function deleteMark(id) {
   if (id === RING) {
     change(() => (step().edits.ring = 0));
-    message('已移除红圈和编号，可在右侧恢复');
+    message('已移除点击圈和编号，可在右侧恢复');
   } else if (id !== null) change(() => step().edits.marks.splice(id, 1));
 }
 const removeButton = $('#removeMark');
@@ -772,6 +943,8 @@ function placeLabel(el, mark) {
   const { font, pad, box } = labelGeometry(mark, el.value || el.placeholder);
   const [x, y, right, bottom] = box;
   Object.assign(el.style, {
+    color: mark.color || red,
+    '--halo': lightColors.includes(mark.color) ? '#171c1b' : 'white',
     fontSize: font * f + 'px',
     padding: pad * f + 'px',
     width: (right - x) * f + 'px',
@@ -807,7 +980,13 @@ function beginText(point, id = null) {
   if (preview) togglePreview();
   selectTool('text');
   const mark = step().edits.marks[id];
-  writing = { points: point, id, size: mark?.size || 100 };
+  writing = {
+    points: point,
+    id,
+    size: mark?.size || 100,
+    color: mark ? mark.color || red : defaults.color,
+  };
+  syncStyles();
   input.value = mark?.text || '';
   input.hidden = false;
   renderLabels();
@@ -817,25 +996,35 @@ function beginText(point, id = null) {
 }
 function finishText(cancel = false) {
   if (!writing) return;
-  const { points, id } = writing;
+  const { points, id, color } = writing;
   const text = input.value;
   writing = null;
+  scheduleDraft();
   input.hidden = true;
   $('#tip').textContent = tools[tool];
-  if (cancel || !text.trim() || (id !== null && step().edits.marks[id].text === text)) {
+  if (
+    cancel ||
+    !text.trim() ||
+    (id !== null &&
+      step().edits.marks[id].text === text &&
+      (step().edits.marks[id].color || red) === color)
+  ) {
     renderLabels();
     selectMark(id);
     return;
   }
   if (id === null) {
     selectMark(null);
-    addMark({ kind: 'text', points, text });
+    addMark({ kind: 'text', points, text, color });
   } else {
-    change(() => (step().edits.marks[id].text = text));
+    change(() => Object.assign(step().edits.marks[id], { text, color }));
     selectMark(id);
   }
 }
-input.oninput = positionInput;
+input.oninput = () => {
+  positionInput();
+  scheduleDraft();
+};
 input.onblur = (e) => {
   if (e.relatedTarget !== removeButton) finishText();
 };
@@ -853,7 +1042,13 @@ document.addEventListener(
   'pointerdown',
   (e) => {
     // Let this pointerdown continue so it can start the next label.
-    if (writing && e.target !== input && !removeButton.contains(e.target)) finishText();
+    if (
+      writing &&
+      e.target !== input &&
+      !e.target.closest('#styles') &&
+      !removeButton.contains(e.target)
+    )
+      finishText();
   },
   true,
 );
@@ -909,10 +1104,13 @@ function renderMarks() {
   $('#dimensions').textContent = box[2] - box[0] + ' × ' + (box[3] - box[1]) + ' px';
   const visible = !!s.edits.ring;
   ringRow.querySelector('.locate').disabled = !visible;
-  $('#toggleRing').innerHTML = visible ? icon('close') : '恢复红圈';
-  $('#toggleRing').setAttribute('aria-label', visible ? '移除红圈' : '恢复红圈');
+  $('#toggleRing').innerHTML = visible ? icon('close') : '恢复点击圈';
+  $('#toggleRing').setAttribute('aria-label', visible ? '移除点击圈' : '恢复点击圈');
   $('#ringControl').hidden = !visible;
   if (visible) showSize(s.edits.ring);
+  const dot = ringRow.querySelector('.dot');
+  dot.style.color = s.edits.ringColor || red;
+  dot.style.filter = lightColors.includes(s.edits.ringColor) ? 'drop-shadow(0 0 1px #171c1b)' : '';
   const original = geometry[s.id].point;
   const inside = contains(box, original);
   $('#resetPoint').disabled = !inside || original.every((v, i) => v === s.point[i]);
@@ -939,6 +1137,9 @@ function renderMarks() {
     const name = markName(m);
     const locate = row.querySelector('.locate');
     const text = m.text ? name + ' · ' + m.text : name;
+    const symbol = locate.querySelector('svg');
+    symbol.style.color = m.kind === 'mask' ? '' : m.color || red;
+    symbol.style.filter = lightColors.includes(m.color) ? 'drop-shadow(0 0 1px #171c1b)' : '';
     locate.querySelector('span').textContent = text;
     locate.title = '定位' + text;
     locate.setAttribute('aria-label', '定位' + name);
@@ -1039,7 +1240,6 @@ function ringRadius() {
   const percent = gesture?.kind === 'resize' ? gesture.size : step().edits.ring;
   return (20 * geometry[active].scale * percent) / 100;
 }
-const red = '#ed2436';
 function drawRing() {
   ringBounds = null;
   const s = step(),
@@ -1090,9 +1290,11 @@ function drawRing() {
     Math.max(x + radius, bx + badge),
     Math.max(y + radius, by + badge),
   ];
+  const ink = s.edits.ringColor || red;
+  const contrast = lightColors.includes(ink) ? '#171c1b' : 'white';
   for (const [color, width] of [
-    ['white', 5],
-    [red, 3],
+    [contrast, 5],
+    [ink, 3],
   ]) {
     shape('circle', {
       cx: x,
@@ -1107,8 +1309,8 @@ function drawRing() {
     cx: bx,
     cy: by,
     r: badge - scale,
-    fill: red,
-    stroke: 'white',
+    fill: ink,
+    stroke: contrast,
     'stroke-width': 2 * scale,
   });
   shape(
@@ -1116,7 +1318,7 @@ function drawRing() {
     {
       x: bx,
       y: by + 5.6 * scale,
-      fill: 'white',
+      fill: contrast,
       'text-anchor': 'middle',
       'font-size': 16 * scale,
       'font-family': 'Arial,sans-serif',
@@ -1192,14 +1394,15 @@ function draw() {
     });
   } else {
     const points = kind === 'arrow' ? [...gesture.start, ...gesture.end] : [a, d, u, v];
-    drawMark(overlay, { kind, points }, scale);
+    drawMark(overlay, { kind, points, ...drawingStyle(kind) }, scale);
   }
 }
-function drawMark(parent, { kind, points, size = 100 }, scale, color = red) {
+function drawMark(parent, mark, scale, color = mark.color || red) {
+  const { kind, points, size = 100 } = mark;
   const [x, y, u, v] = points;
-  const stroke = Math.max(2, Math.round(3 * scale));
+  const stroke = Math.max(2, Math.round(strokeOf(mark) * scale));
   if (kind === 'brush') {
-    const width = Math.max(2, Math.round((4 * scale * size) / 100));
+    const width = Math.max(2, Math.round((strokeOf(mark) * scale * size) / 100));
     if (points.length === 2)
       shape('circle', { cx: x, cy: y, r: width / 2, fill: color }, undefined, parent);
     else
@@ -1232,10 +1435,21 @@ function drawMark(parent, { kind, points, size = 100 }, scale, color = red) {
       parent,
     );
   } else if (kind === 'arrow') {
+    const length = Math.hypot(u - x, v - y);
+    if (!length) return;
+    const head = Math.min(length * 0.65, (10 + 2 * strokeOf(mark)) * scale);
     const angle = (Math.atan2(v - y, u - x) * 180) / Math.PI;
+    const ratio = Math.max(0, head - 1) / length;
     shape(
       'line',
-      { x1: x, y1: y, x2: u, y2: v, stroke: color, 'stroke-width': 3 * scale },
+      {
+        x1: x,
+        y1: y,
+        x2: u - (u - x) * ratio,
+        y2: v - (v - y) * ratio,
+        stroke: color,
+        'stroke-width': stroke,
+      },
       undefined,
       parent,
     );
@@ -1243,7 +1457,7 @@ function drawMark(parent, { kind, points, size = 100 }, scale, color = red) {
       'path',
       {
         d: 'M0 0L-16 -8V8Z',
-        transform: 'translate(' + u + ' ' + v + ') rotate(' + angle + ') scale(' + scale + ')',
+        transform: 'translate(' + u + ' ' + v + ') rotate(' + angle + ') scale(' + head / 16 + ')',
         fill: color,
       },
       undefined,
@@ -1251,16 +1465,19 @@ function drawMark(parent, { kind, points, size = 100 }, scale, color = red) {
     );
   } else {
     const mask = kind === 'mask';
+    // Pillow draws outlines inside the rectangle. SVG centres them on its edges.
+    const solid = mask || Math.min(u - x, v - y) <= stroke * 2;
+    const inset = solid ? 0 : stroke / 2;
     shape(
       'rect',
       {
-        x,
-        y,
-        width: u - x,
-        height: v - y,
-        stroke: mask ? '#171c1b' : color,
-        fill: mask ? '#171c1b' : 'none',
-        'stroke-width': mask ? 1 : 3 * scale,
+        x: x + inset,
+        y: y + inset,
+        width: u - x - 2 * inset,
+        height: v - y - 2 * inset,
+        stroke: mask ? '#171c1b' : solid ? 'none' : color,
+        fill: mask ? '#171c1b' : solid ? color : 'none',
+        'stroke-width': mask ? 1 : stroke,
         'vector-effect': mask ? 'non-scaling-stroke' : 'none',
       },
       undefined,
@@ -1270,6 +1487,8 @@ function drawMark(parent, { kind, points, size = 100 }, scale, color = red) {
 }
 function clearGesture() {
   selected = hovered = null;
+  if (!writing) $('#tip').textContent = tools[tool];
+  syncStyles();
   selection.hidden = true;
   clearTimeout(gesture?.hold);
   if (gesture?.draft && !preview) {
@@ -1286,7 +1505,6 @@ function selectTool(name) {
   tool = name;
   overlay.dataset.mode = tool;
   $$('[data-tool]').forEach((el) => el.setAttribute('aria-pressed', el.dataset.tool === tool));
-  $('#tip').textContent = tools[tool];
   clearGesture();
 }
 $$('[data-tool]').forEach(
@@ -1338,7 +1556,15 @@ overlay.onpointerdown = (e) => {
   }
   clearGesture();
   overlay.setPointerCapture(e.pointerId);
-  gesture = { kind: tool, pointer: e.pointerId, start: p, end: p, x: e.clientX, y: e.clientY };
+  gesture = {
+    ...drawingStyle(tool),
+    kind: tool,
+    pointer: e.pointerId,
+    start: p,
+    end: p,
+    x: e.clientX,
+    y: e.clientY,
+  };
   if (tool === 'brush') gesture.points = p.slice();
   if (hit !== null) {
     const g = gesture;
@@ -1459,7 +1685,7 @@ overlay.onpointerup = (e) => {
     return;
   }
   if (kind === 'brush') {
-    addMark({ kind, points });
+    addMark({ kind, points, ...drawingStyle(kind) });
     return;
   }
   const rect = boxOf(start, end);
@@ -1480,7 +1706,7 @@ overlay.onpointerup = (e) => {
     draw();
     return message(tools[tool]);
   }
-  addMark({ kind, points: kind === 'arrow' ? [...start, ...end] : rect });
+  addMark({ kind, ...drawingStyle(kind), points: kind === 'arrow' ? [...start, ...end] : rect });
 };
 $('#applyCrop').onclick = () => {
   const [l, t, r, b] = crop;
@@ -1562,8 +1788,20 @@ function scheduleDocument(immediate = false) {
     immediate ? 0 : 180,
   );
 }
+function expandEditor(expanded) {
+  $('#workspace').classList.toggle('expanded', expanded);
+  const button = $('#expand');
+  button.setAttribute('aria-pressed', expanded);
+  button.title = expanded ? '退出全屏 (Esc)' : '全屏编辑 (F)';
+  button.setAttribute('aria-label', button.title);
+  button.querySelector('i').innerHTML = icon(expanded ? 'collapse' : 'expand');
+  button.querySelector('span').textContent = expanded ? '退出全屏' : '全屏';
+  layout();
+}
+$('#expand').onclick = () => expandEditor(!$('#workspace').classList.contains('expanded'));
 function togglePreview() {
   if (crop) return message('请先应用或取消裁剪');
+  if (!preview) expandEditor(false);
   preview = !preview;
   $('#preview').innerHTML = preview ? icon('pen') + '返回编辑' : icon('eye') + '预览文档';
   $('#preview').setAttribute('aria-pressed', preview);
@@ -1588,10 +1826,38 @@ $$('[data-format]').forEach(
       scheduleDocument(true);
     }),
 );
+function offsetMark(id, dx, dy, duplicate = false) {
+  const s = step();
+  const [l, t, r, b] = bounds(s);
+  if (id === RING) {
+    if (duplicate) return message('每步只有一个点击圈，可用圆形工具添加其他标记');
+    const [x, y] = s.point;
+    const point = [clamp(x + dx, l, r - 1), clamp(y + dy, t, b - 1)];
+    if (point[0] === x && point[1] === y) return;
+    change(() => (s.point = point));
+  } else {
+    const original = s.edits.marks[id],
+      startBox = markBox(id);
+    if (!startBox) return;
+    if (duplicate) {
+      const offset = Math.round(16 * geometry[active].scale);
+      dx = startBox[2] + offset > r ? -offset : offset;
+      dy = startBox[3] + offset > b ? -offset : offset;
+    }
+    const move = { original, startBox, kind: 'move' };
+    transformMark(move, dx, dy);
+    if (duplicate) return addMark(move.draft);
+    if (move.box[0] === startBox[0] && move.box[1] === startBox[1]) return;
+    change(() => (s.edits.marks[id] = move.draft));
+  }
+  selectMark(id);
+}
 document.addEventListener('keydown', (e) => {
   if (!doc || busy || e.isComposing || writing) return;
   if (e.key === 'Escape') {
     if (preview) togglePreview();
+    else if (crop || gesture) selectTool('move');
+    else if ($('#workspace').classList.contains('expanded')) expandEditor(false);
     else if (batch) $('#batch').click();
     else selectTool('move');
     return;
@@ -1604,13 +1870,35 @@ document.addEventListener('keydown', (e) => {
     else historyChange(past, future);
     return;
   }
-  if (e.target.matches('input,textarea,[contenteditable]') || gesture || crop || mod) return;
+  if (e.target.matches('input,textarea,[contenteditable]') || gesture || crop) return;
+  if (!preview && selected !== null && !e.altKey) {
+    if (mod && key === 'd' && !e.shiftKey) {
+      e.preventDefault();
+      if (!e.repeat) offsetMark(selected, 0, 0, true);
+      return;
+    }
+    if (!mod && (key === 'delete' || key === 'backspace')) {
+      e.preventDefault();
+      deleteMark(selected);
+      return;
+    }
+  }
+  if (mod) return;
+  if (key === 'f' && !preview && !e.altKey && !e.repeat) {
+    e.preventDefault();
+    $('#expand').click();
+    return;
+  }
   const delta = { ArrowUp: -1, ArrowLeft: -1, ArrowDown: 1, ArrowRight: 1 }[e.key];
   if (!delta) return;
   e.preventDefault();
   const to = index() + delta;
   if (e.altKey) move(active, to);
-  else if (doc.steps[to]) choose(doc.steps[to].id);
+  else if (selected !== null && !preview) {
+    const pixels = delta * (e.shiftKey ? 10 : 1);
+    const horizontal = e.key === 'ArrowLeft' || e.key === 'ArrowRight';
+    offsetMark(selected, horizontal ? pixels : 0, horizontal ? 0 : pixels);
+  } else if (doc.steps[to]) choose(doc.steps[to].id);
 });
 $('#save').onclick = async () => {
   if (crop || gesture) return message('请先完成或取消当前操作');
@@ -1634,6 +1922,7 @@ $('#save').onclick = async () => {
     $('#done').hidden = false;
     $('#notice').hidden = true;
     past.length = future.length = 0;
+    clearTimeout(draftTimer);
     doc = null;
   } catch (err) {
     busy = false;
@@ -1665,6 +1954,7 @@ async function init() {
     );
   }
   geometry = data.geometry;
+  initStyles(data);
   doc = {
     title: data.title,
     steps: data.windows.map((window, id) => ({
@@ -1678,6 +1968,7 @@ async function init() {
     })),
   };
   active = 0;
+  initDraft(data);
   selectTool('move');
   $('#workspace').inert = false;
   $('#save').disabled = $('#preview').disabled = false;

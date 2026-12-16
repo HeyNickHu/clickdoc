@@ -727,11 +727,11 @@ fieldset {
   background: transparent;
   color: #ed2436;
   text-shadow:
-    0 0 2px white,
-    1px 0 white,
-    -1px 0 white,
-    0 1px white,
-    0 -1px white;
+    0 0 2px var(--halo, white),
+    1px 0 var(--halo, white),
+    -1px 0 var(--halo, white),
+    0 1px var(--halo, white),
+    0 -1px var(--halo, white);
   font:
     400 16px/1.25 'Hiragino Sans GB',
     'Microsoft YaHei',
@@ -941,4 +941,122 @@ fieldset {
     font-size: 11px;
     padding: 3px 0;
   }
+}
+
+#draftStatus {
+  font-size: 12px;
+  color: var(--muted);
+  gap: 4px;
+  padding: 4px;
+  margin-right: 6px;
+  opacity: 1;
+}
+#draftStatus svg {
+  width: 15px;
+  color: var(--green);
+}
+#draftStatus.error,
+#draftStatus.error svg {
+  color: var(--red);
+}
+#styles {
+  container-type: inline-size;
+  justify-content: center;
+  flex: none;
+  padding: 5px;
+  gap: 7px;
+  border-bottom: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 12px;
+  background: var(--paper);
+}
+#styles .row {
+  gap: 3px;
+}
+#styles .row > span {
+  margin-right: 6px;
+}
+#styles button {
+  padding: 0;
+  width: 30px;
+  min-height: 30px;
+}
+#colors button::before {
+  content: '';
+  width: 17px;
+  height: 17px;
+  border-radius: 50%;
+  background: var(--swatch);
+  box-shadow: inset 0 0 0 1px #15231e22;
+}
+#colors button[aria-pressed='true'] {
+  background: transparent;
+}
+#colors button[aria-pressed='true']::before {
+  outline: 2px solid var(--green);
+  outline-offset: 2px;
+}
+#strokes button::before {
+  content: '';
+  background: currentColor;
+  height: var(--stroke);
+  width: 19px;
+  border-radius: 9px;
+}
+#strokes button[aria-pressed='true'] {
+  box-shadow: inset 0 0 0 1px #b2d9ca;
+}
+@container (max-width: 495px) {
+  #styles .row span {
+    display: none;
+  }
+  #styles button {
+    width: 26px;
+  }
+  #styles .sep {
+    margin: 0;
+  }
+}
+@container (max-width: 340px) {
+  #styles .row {
+    gap: 0;
+  }
+  #styles button {
+    width: 24px;
+  }
+}
+@media (max-width: 960px) {
+  #draftStatus {
+    margin: 0;
+    gap: 2px;
+  }
+  #draftStatus svg {
+    display: none;
+  }
+  #expand span {
+    display: none;
+  }
+}
+@media (max-width: 440px) {
+  .actions .sep {
+    display: none;
+  }
+  #draftStatus {
+    margin-right: auto;
+  }
+  .actions button {
+    padding: 5px;
+  }
+}
+#workspace.expanded {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  height: calc(100dvh - var(--head));
+}
+#workspace.expanded aside {
+  display: none;
+}
+#workspace.expanded #studio {
+  height: auto;
+  min-height: 0;
 }

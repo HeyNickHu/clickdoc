@@ -208,3 +208,44 @@ def test_transparent_text_in_export(captures, tmp_path):
     export_guide(tmp_path / "text", "Demo", [Step(capture)])
     with Image.open(tmp_path / "text/assets/step_01.png") as saved:
         assert not ImageChops.difference(saved, rendered).getbbox()
+
+
+@pytest.mark.parametrize("kind", ["rect", "ellipse", "arrow", "brush"])
+def test_line_style_at_retina_scale(captures, kind):
+    capture = replace(captures[0], scale=2)
+    counts = []
+    for width in (2, 9):
+        mark = {"kind": kind, "points": [25, 30, 255, 140], "color": "#2563eb", "stroke": width}
+        edits = parse_edits({"marks": [mark]}, (320, 180))
+        result = replace(capture, edits=edits).render(None)
+        counts.append(
+            sum(count for count, color in result.getcolors() if color == (37, 99, 235))
+        )
+    assert counts[1] > 2 * counts[0] > 0
+
+
+def test_label_and_ring_contrast_and_opaque_mask(captures):
+    marks = [
+        {"kind": "text", "color": "#ffffff", "points": [0, 0], "text": "Hello"},
+        {"kind": "mask", "points": [5, 40, 50, 70], "color": "#ffffff"},
+    ]
+    edits = parse_edits({"marks": marks, "ringColor": "#2563eb"}, (320, 180))
+    img = replace(captures[0], edits=edits).render(1)
+    colors = {c for _, c in img.crop((0, 0, 100, 40)).getcolors(10000)}
+    assert {(255, 255, 255), ImageColor.getrgb(MASK)} <= colors
+    assert img.getpixel((10, 45)) == ImageColor.getrgb(MASK)
+    assert img.getpixel((122, 90))[2] > 180
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [{"stroke": True}, {"stroke": 0}, {"stroke": 20}, {"color": "transparent"}, {"color": []}],
+)
+def test_invalid_mark_style(bad):
+    with pytest.raises(ValueError):
+        parse_edits({"marks": [{"kind": "brush", "points": [5, 10], **bad}]}, (320, 180))
+
+
+def test_invalid_ring_color():
+    with pytest.raises(ValueError):
+        parse_edits({"ringColor": "transparent"}, (320, 180))

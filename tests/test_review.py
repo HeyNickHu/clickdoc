@@ -63,6 +63,15 @@ def test_review_loopback_and_shutdown(tmp_path, captures, monkeypatch):
                 "marks": [{"kind": "mask", "points": [2, 18, 25, 52]}],
             }
             step["point"] = [152, 87]
+            step.update(window="Window", view="full")
+            step["edits"].update(ring=100, ringColor="#2563eb")
+            step["edits"]["marks"][0]["listNo"] = 1
+            draft = {"doc": data, "revision": 2, "active": 2}
+            assert request(url + "draft", draft, Origin="https://example.org")[0] == 403
+            assert request(url + "draft", draft)[0] == 200
+            assert request(url + "draft", dict(draft, revision=1))[0] == 409
+            assert request(url + "draft", dict(draft, active=0, revision=3))[0] == 400
+            assert json.loads(request(url + "data")[1])["draft"] == draft
             preview = json.loads(request(url + "document", data)[1])
             render = {"step": step, "mode": "full", "number": 1}
             status, body = request(url + "render", render)
@@ -72,6 +81,7 @@ def test_review_loopback_and_shutdown(tmp_path, captures, monkeypatch):
                 assert image.getpixel((15, 20)) == (23, 28, 27)
             assert not out.exists()
             assert request(url + "export", data)[0] == 200
+            assert server.draft is None
             thread.join(2)
             assert not thread.is_alive()
             assert preview["markdown"] == (out / "README.md").read_text(encoding="utf-8")

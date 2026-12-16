@@ -23,6 +23,9 @@
         ></i
       ></label>
       <div class="actions">
+        <button id="draftStatus" hidden title="草稿保存在本机内存中，请保持终端运行">
+          <i data-icon="check"></i><span role="status">自动保存</span>
+        </button>
         <button id="undo" title="撤销 (⌘ / Ctrl Z)" aria-label="撤销" disabled>
           <i data-icon="undo"></i>
         </button>
@@ -69,6 +72,11 @@
           <button data-tool="brush"><i data-icon="brush"></i>画笔</button>
           <button data-tool="text"><i data-icon="text"></i>文字</button>
         </nav>
+        <div id="styles" class="row" hidden>
+          <div id="colors" class="row" role="group" aria-label="标注颜色"><span>颜色</span></div>
+          <span class="sep"></span>
+          <div id="strokes" class="row" role="group" aria-label="线条粗细"><span>粗细</span></div>
+        </div>
         <div id="stage">
           <div id="surface">
             <div id="picture" hidden>
@@ -107,6 +115,9 @@
             <button id="plus" aria-label="放大"><i data-icon="plus"></i></button>
             <span class="sep"></span>
             <button id="fit" title="适应画布"><i data-icon="fit"></i>适应</button>
+            <button id="expand" aria-pressed="false" title="全屏编辑 (F)">
+              <i data-icon="expand"></i><span>全屏</span>
+            </button>
           </div>
         </div>
       </section>
@@ -143,15 +154,15 @@
             <button id="restore" class="link" hidden>还原裁剪</button>
           </div>
           <div class="mark" id="ringRow">
-            <button class="locate" aria-label="定位点击红圈">
-              <i class="dot" data-icon="target"></i><span>点击红圈</span>
+            <button class="locate" aria-label="定位点击圈">
+              <i class="dot" data-icon="target"></i><span>点击圈</span>
             </button>
             <button id="resetPoint" class="link">归位</button>
-            <button id="toggleRing" aria-label="移除红圈"></button>
+            <button id="toggleRing" aria-label="移除点击圈"></button>
           </div>
           <div class="row" id="ringControl">
             <label for="ringSize">大小</label>
-            <input id="ringSize" type="range" min="50" max="300" step="5" aria-label="红圈大小" />
+            <input id="ringSize" type="range" min="50" max="300" step="5" aria-label="点击圈大小" />
             <output for="ringSize" id="ringValue"></output>
           </div>
           <div id="marks"></div>
