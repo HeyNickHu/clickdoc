@@ -94,7 +94,7 @@ async function post(route, body, signal) {
   const r = await fetch(route, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
+    body: JSON.stringify(body, (key, value) => (key === 'listNo' ? undefined : value)),
     signal,
   });
   if (!r.ok) throw Error((await r.json()).error || '请求失败');
@@ -450,6 +450,9 @@ function renderList() {
 function showSelection() {
   const row = $('.item.active');
   if (!row || batch) return;
+  revealRow(list, row);
+}
+function revealRow(list, row) {
   const a = list.getBoundingClientRect(),
     b = row.getBoundingClientRect();
   if (b.bottom > a.bottom) list.scrollTop += b.bottom - a.bottom;
@@ -487,6 +490,11 @@ const selection = $('#selection');
 const input = $('#labelText');
 const slider = $('#ringSize');
 const RING = -1;
+const markList = $('#marks');
+const ringRow = $('#ringRow');
+const markName = (m) => labels[m.kind] + ' ' + pad(m.listNo);
+const markRow = (id) => (id === RING ? ringRow : markList.children[id]);
+let highlightedRow = null;
 let selected = null,
   hovered = null,
   ringBounds,
@@ -643,8 +651,15 @@ function paintWithout(id) {
   paint($('#base'), { ...s, edits }, index() + 1, 'editor');
 }
 function frame() {
-  const id = hovered ?? selected;
+  const id = writing ? writing.id : (hovered ?? selected);
+  const row = id === null ? null : markRow(id);
+  if (row !== highlightedRow) {
+    highlightedRow?.classList.remove('highlighted');
+    row?.classList.add('highlighted');
+    highlightedRow = row;
+  }
   const box = writing ? writing.box : id === null ? null : markBox(id);
+  overlay.querySelector('.path-highlight')?.remove();
   selection.hidden = true;
   if (!box || crop || tool === 'crop' || (gesture && !['move', 'resize'].includes(gesture.kind))) return;
   const [l, t, r, b] = bounds(step()),
@@ -662,6 +677,17 @@ function frame() {
     height: Math.max(28, bottom - top) + 'px',
   });
   selection.hidden = false;
+  if (writing || id === RING) delete selection.dataset.label;
+  else {
+    const mark = step().edits.marks[id];
+    selection.dataset.label = markName(mark);
+    selection.classList.toggle('align-right', (r - l) * f - left < 68);
+    // Crossing strokes can share a bounding box. Trace the actual path on list hover.
+    if (hovered === id && (mark.kind === 'brush' || mark.kind === 'arrow') && row.matches(':hover')) {
+      const trace = shape('g', { class: 'path-highlight', 'pointer-events': 'none' });
+      drawMark(trace, mark, geometry[active].scale, '#168467');
+    }
+  }
   $('#resizeMark').hidden = !!writing;
   const label = writing ? '文字' : id === RING ? '红圈' : labels[step().edits.marks[id].kind];
   $('#removeMark').setAttribute('aria-label', '删除' + label);
@@ -672,6 +698,8 @@ function selectMark(id) {
   hovered = null;
   selected = id;
   frame();
+  if (highlightedRow && !$('#properties').matches(':hover'))
+    revealRow($('#properties .fields'), highlightedRow);
 }
 function deleteMark(id) {
   if (id === RING) {
@@ -722,15 +750,13 @@ $('#resizeMark').onpointerdown = (e) => {
 // and origin. A server response must never change a label's geometry.
 const textLayer = $('#textLayer');
 const measure = document.createElement('canvas').getContext('2d');
-function placeLabel(el, mark) {
+function labelGeometry(mark, text) {
   const { width, height, scale } = geometry[active];
-  const [l, t] = bounds(step());
-  const f = factor();
   const ratio = (mark.size || 100) / 100;
   const font = Math.max(6, Math.round(Math.max(12, 18 * scale) * ratio));
   const pad = Math.max(1, Math.round(6 * scale * ratio));
-  const lines = (el.value || el.placeholder).split('\n');
-  measure.font = font + 'px ' + getComputedStyle(el).fontFamily;
+  const lines = text.split('\n');
+  measure.font = font + 'px ' + getComputedStyle(input).fontFamily;
   const w = Math.min(
     width,
     Math.ceil(Math.max(...lines.map((line) => measure.measureText(line).width))) + 2 * pad + 3,
@@ -738,15 +764,22 @@ function placeLabel(el, mark) {
   const h = Math.min(height, Math.ceil(font * 1.25 * lines.length) + 2 * pad + 1);
   const x = clamp(mark.points[0], 0, width - w);
   const y = clamp(mark.points[1], 0, height - h);
+  return { font, pad, box: [x, y, x + w, y + h] };
+}
+function placeLabel(el, mark) {
+  const [l, t] = bounds(step());
+  const f = factor();
+  const { font, pad, box } = labelGeometry(mark, el.value || el.placeholder);
+  const [x, y, right, bottom] = box;
   Object.assign(el.style, {
     fontSize: font * f + 'px',
     padding: pad * f + 'px',
-    width: w * f + 'px',
-    height: h * f + 'px',
+    width: (right - x) * f + 'px',
+    height: (bottom - y) * f + 'px',
     left: (x - l) * f + 'px',
     top: (y - t) * f + 'px',
   });
-  return [x, y, x + w, y + h];
+  return box;
 }
 function renderLabels() {
   labelBoxes.clear();
@@ -825,14 +858,57 @@ document.addEventListener(
   true,
 );
 
+const regions = ['左上', '上方', '右上', '左侧', '居中', '右侧', '左下', '下方', '右下'];
+function showLocation(el, [x, y, u, v], [l, t, r, b]) {
+  const outside = x >= r || y >= b || u <= l || v <= t;
+  el.classList.toggle('outside', outside);
+  if (outside) {
+    el.textContent = '裁剪外';
+    return;
+  }
+  // Position the dot at the centre of the visible part of the annotation.
+  const cx = ((Math.max(x, l) + Math.min(u, r)) / 2 - l) / (r - l);
+  const cy = ((Math.max(y, t) + Math.min(v, b)) / 2 - t) / (b - t);
+  el.style.setProperty('--x', cx * 100 + '%');
+  el.style.setProperty('--y', cy * 100 + '%');
+  el.textContent = regions[Math.floor(cy * 3) * 3 + Math.floor(cx * 3)];
+}
+function locateMark(id) {
+  if (crop) return message('请先应用或取消裁剪');
+  if (preview) togglePreview();
+  selectTool('move');
+  selectMark(id);
+  if (selection.hidden) return message('标注在裁剪范围外，可先还原裁剪');
+  const view = surface.getBoundingClientRect();
+  const box = selection.getBoundingClientRect();
+  surface.scrollBy({
+    left: box.left + box.width / 2 - view.left - view.width / 2,
+    top: box.top + box.height / 2 - view.top - view.height / 2,
+  });
+}
+function linkMark(row, id) {
+  const locate = row.querySelector('.locate');
+  locate.onclick = () => locateMark(id);
+  row.onpointerenter = (e) => {
+    if (e.pointerType === 'touch' || preview || writing || gesture || tool === 'crop' || locate.disabled)
+      return;
+    hovered = id;
+    frame();
+  };
+  row.onpointerleave = () => {
+    if (hovered !== id) return;
+    hovered = null;
+    frame();
+  };
+}
+linkMark(ringRow, RING);
 function renderMarks() {
   const s = step(),
     box = bounds(s);
   $('#restore').hidden = !s.edits.crop;
   $('#dimensions').textContent = box[2] - box[0] + ' × ' + (box[3] - box[1]) + ' px';
-  const marks = $('#marks');
-  marks.replaceChildren();
   const visible = !!s.edits.ring;
+  ringRow.querySelector('.locate').disabled = !visible;
   $('#toggleRing').innerHTML = visible ? icon('close') : '恢复红圈';
   $('#toggleRing').setAttribute('aria-label', visible ? '移除红圈' : '恢复红圈');
   $('#ringControl').hidden = !visible;
@@ -842,24 +918,34 @@ function renderMarks() {
   $('#resetPoint').disabled = !inside || original.every((v, i) => v === s.point[i]);
   $('#resetPoint').title = inside ? '恢复录制时的位置' : '原位置在裁剪范围外，请先还原裁剪';
   $('#resetPoint').onclick = () => change(() => (s.point = original.slice()));
+  // Keep the pointer target alive when clicking a row commits an inline text edit.
+  while (markList.childElementCount > s.edits.marks.length) markList.lastElementChild.remove();
   s.edits.marks.forEach((m, i) => {
-    const row = document.createElement('div');
-    row.className = 'mark';
-    row.innerHTML = icon(m.kind) + '<span></span><button>' + icon('close') + '</button>';
-    const text = m.text || labels[m.kind];
-    row.querySelector('span').textContent = text;
-    row.title = text;
-    const button = row.querySelector('button');
-    button.setAttribute('aria-label', '移除' + labels[m.kind]);
-    button.onclick = () => deleteMark(i);
-    if (m.kind === 'text') {
-      const edit = document.createElement('button');
-      edit.setAttribute('aria-label', '修改标注文字');
-      edit.innerHTML = icon('pen');
-      edit.onclick = () => beginText(m.points, i);
-      row.insertBefore(edit, button);
+    const row = markRow(i) || markList.appendChild(document.createElement('div'));
+    if (row.dataset.kind !== m.kind) {
+      row.dataset.kind = m.kind;
+      row.className = 'mark';
+      row.innerHTML =
+        '<button class="locate">' +
+        icon(m.kind) +
+        '<span></span><small></small></button>' +
+        (m.kind === 'text' ? '<button aria-label="修改标注文字">' + icon('pen') + '</button>' : '') +
+        '<button>' +
+        icon('close') +
+        '</button>';
+      linkMark(row, i);
+      row.lastElementChild.onclick = () => deleteMark(i);
     }
-    marks.append(row);
+    const name = markName(m);
+    const locate = row.querySelector('.locate');
+    const text = m.text ? name + ' · ' + m.text : name;
+    locate.querySelector('span').textContent = text;
+    locate.title = '定位' + text;
+    locate.setAttribute('aria-label', '定位' + name);
+    row.lastElementChild.setAttribute('aria-label', '移除' + name);
+    const area = m.kind === 'text' ? labelGeometry(m, m.text).box : markBox(i);
+    showLocation(locate.querySelector('small'), area, box);
+    if (m.kind === 'text') locate.nextElementSibling.onclick = () => beginText(m.points, i);
   });
 }
 $('#restore').onclick = () => change(() => (step().edits.crop = null), true);
@@ -946,6 +1032,7 @@ function shape(tag, attrs, text, parent = overlay) {
   for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v);
   if (text !== undefined) el.textContent = text;
   parent.append(el);
+  return el;
 }
 let badgePosition;
 function ringRadius() {
@@ -1108,20 +1195,20 @@ function draw() {
     drawMark(overlay, { kind, points }, scale);
   }
 }
-function drawMark(parent, { kind, points, size = 100 }, scale) {
+function drawMark(parent, { kind, points, size = 100 }, scale, color = red) {
   const [x, y, u, v] = points;
   const stroke = Math.max(2, Math.round(3 * scale));
   if (kind === 'brush') {
     const width = Math.max(2, Math.round((4 * scale * size) / 100));
     if (points.length === 2)
-      shape('circle', { cx: x, cy: y, r: width / 2, fill: red }, undefined, parent);
+      shape('circle', { cx: x, cy: y, r: width / 2, fill: color }, undefined, parent);
     else
       shape(
         'polyline',
         {
           points: points.join(' '),
           fill: 'none',
-          stroke: red,
+          stroke: color,
           'stroke-width': width,
           'stroke-linecap': 'round',
           'stroke-linejoin': 'round',
@@ -1137,7 +1224,7 @@ function drawMark(parent, { kind, points, size = 100 }, scale) {
         cy: (y + v) / 2,
         rx: Math.max(0, (u - x - stroke) / 2),
         ry: Math.max(0, (v - y - stroke) / 2),
-        stroke: red,
+        stroke: color,
         'stroke-width': stroke,
         fill: 'none',
       },
@@ -1148,7 +1235,7 @@ function drawMark(parent, { kind, points, size = 100 }, scale) {
     const angle = (Math.atan2(v - y, u - x) * 180) / Math.PI;
     shape(
       'line',
-      { x1: x, y1: y, x2: u, y2: v, stroke: red, 'stroke-width': 3 * scale },
+      { x1: x, y1: y, x2: u, y2: v, stroke: color, 'stroke-width': 3 * scale },
       undefined,
       parent,
     );
@@ -1157,7 +1244,7 @@ function drawMark(parent, { kind, points, size = 100 }, scale) {
       {
         d: 'M0 0L-16 -8V8Z',
         transform: 'translate(' + u + ' ' + v + ') rotate(' + angle + ') scale(' + scale + ')',
-        fill: red,
+        fill: color,
       },
       undefined,
       parent,
@@ -1171,7 +1258,7 @@ function drawMark(parent, { kind, points, size = 100 }, scale) {
         y,
         width: u - x,
         height: v - y,
-        stroke: mask ? '#171c1b' : red,
+        stroke: mask ? '#171c1b' : color,
         fill: mask ? '#171c1b' : 'none',
         'stroke-width': mask ? 1 : 3 * scale,
         'vector-effect': mask ? 'non-scaling-stroke' : 'none',
@@ -1209,11 +1296,16 @@ $$('[data-tool]').forEach(
       overlay.classList.remove('over-mark');
     }),
 );
+// Keep names stable across deletions and history changes, independently per screenshot and tool.
+const lastMarkNumber = new Map();
 function addMark(mark) {
   if (step().edits.marks.length >= 100) {
     draw();
     return message('每步最多添加 100 个标注', true);
   }
+  const key = active + '/' + mark.kind;
+  mark.listNo = (lastMarkNumber.get(key) || 0) + 1;
+  lastMarkNumber.set(key, mark.listNo);
   change(() => step().edits.marks.push(mark));
   selectMark(step().edits.marks.length - 1);
 }

@@ -142,8 +142,10 @@
             <h3>图片标注</h3>
             <button id="restore" class="link" hidden>还原裁剪</button>
           </div>
-          <div class="mark">
-            <i class="dot" data-icon="target"></i><span>点击红圈</span>
+          <div class="mark" id="ringRow">
+            <button class="locate" aria-label="定位点击红圈">
+              <i class="dot" data-icon="target"></i><span>点击红圈</span>
+            </button>
             <button id="resetPoint" class="link">归位</button>
             <button id="toggleRing" aria-label="移除红圈"></button>
           </div>
