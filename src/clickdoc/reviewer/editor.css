@@ -435,6 +435,10 @@ button[aria-pressed='true']:hover {
   cursor: crosshair;
   stroke: none;
 }
+/* Preview paths are replaced during a drag. Keep the event target stable. */
+#overlay > * {
+  pointer-events: none;
+}
 #overlay[data-mode='move'] {
   cursor: default;
 }

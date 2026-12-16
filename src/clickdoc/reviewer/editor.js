@@ -788,14 +788,23 @@ function transformMark(g, dx, dy) {
   g.draft = draft;
   g.box = box;
 }
+function capturePointer(e) {
+  e.preventDefault();
+  try {
+    overlay.setPointerCapture(e.pointerId);
+  } catch (err) {
+    // A very quick release can already be queued. Window listeners still
+    // receive the last position even if this pointer is no longer active.
+    if (err.name !== 'NotFoundError') throw err;
+  }
+}
 function startTransform(e, id, kind) {
   const original = step().edits.marks[id],
     startBox = markBox(id);
   if (!startBox) return;
-  e.preventDefault();
+  capturePointer(e);
   const editOnClick = kind === 'move' && tool === 'text' && original?.kind === 'text' && selected === id;
   selectMark(id);
-  overlay.setPointerCapture(e.pointerId);
   gesture = {
     kind,
     id,
@@ -1576,8 +1585,8 @@ overlay.onpointerdown = (e) => {
     selectMark(null);
     return;
   }
+  capturePointer(e);
   clearGesture();
-  overlay.setPointerCapture(e.pointerId);
   gesture = {
     ...drawingStyle(tool),
     kind: tool,
@@ -1634,9 +1643,22 @@ function updateDrag(e) {
     }
   }
 }
-overlay.onpointermove = (e) => {
+function drawingShape() {
+  return ['rect', 'ellipse', 'arrow', 'mask'].includes(gesture?.kind);
+}
+// Prefer pointerup's exact coordinates. If it never arrives, settle the
+// current shape before the next paint without touching a subsequent drag.
+function deferShapeEnd(e) {
+  const current = gesture;
+  if (current.release) return;
+  current.release = e;
+  requestAnimationFrame(() => {
+    if (gesture === current && current.release === e) finishGesture(e);
+  });
+}
+function pointerMove(e) {
   if (!gesture) {
-    if (crop || writing || tool === 'crop') return;
+    if (e.target !== overlay || crop || writing || tool === 'crop') return;
     updateDrawOver(e);
     const hit = hitMark(locationOf(e));
     overlay.classList.toggle('over-mark', hit !== null);
@@ -1658,10 +1680,17 @@ overlay.onpointermove = (e) => {
     return;
   }
   if (gesture.pointer !== e.pointerId) return;
-  if (e.pointerType === 'mouse' && !(e.buttons & 1)) return interruptGesture();
+  if (e.pointerType === 'mouse' && !(e.buttons & 1)) {
+    // A fast drag can end with a button-up move before pointerup. It may
+    // be the only event carrying the opposite corner of the rectangle.
+    if (drawingShape()) return deferShapeEnd(e);
+    return interruptGesture();
+  }
+  gesture.release = null;
   updateDrag(e);
   draw();
-};
+}
+window.addEventListener('pointermove', pointerMove, true);
 picture.onpointerleave = () => {
   if (!gesture && hovered !== null) {
     hovered = null;
@@ -1685,13 +1714,21 @@ window.addEventListener(
   true,
 );
 overlay.onlostpointercapture = (e) => {
-  if (e.target === overlay && gesture?.pointer === e.pointerId) interruptGesture();
+  if (e.target !== overlay || gesture?.pointer !== e.pointerId) return;
+  // Capture loss can precede the first move or release. Let the window
+  // finish a shape from its actual endpoint, even outside the SVG.
+  if (!drawingShape()) return interruptGesture();
+  if (e.pointerType === 'mouse' && !(e.buttons & 1)) deferShapeEnd(e);
 };
 window.addEventListener(
   'pointerdown',
   (e) => {
     // If the release was missed entirely, the next press ends the stale drag.
     if (e.button !== 0 || gesture?.pointer !== e.pointerId) return;
+    if (drawingShape()) {
+      finishGesture(gesture.release);
+      return;
+    }
     interruptGesture();
     e.preventDefault();
     e.stopPropagation();
@@ -1712,7 +1749,7 @@ function interruptGesture() {
   else clearGesture();
 }
 function finishGesture(e) {
-  if (e) updateDrag(e);
+  if (e && e.type !== 'lostpointercapture') updateDrag(e);
   const { kind, start, end, point, size, id, draft, original, points, editOnClick } = detachGesture();
   if (kind === 'move' || kind === 'resize') {
     if (id !== RING) {

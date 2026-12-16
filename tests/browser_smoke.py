@@ -204,6 +204,54 @@ def run(root, browser):
             ready()
             expect(get("#picture .pending-marks")).to_have_count(0)
 
+            # A quick drag may have just one move, or none before the release.
+            get(".thumb").nth(2).click()
+            ready()
+            get("[data-tool=rect]").click()
+            overlay = get("#overlay")
+            rectangles = get("#artwork rect")
+            box = overlay.bounding_box()
+            x, y = box["x"] + 60, box["y"] + 60
+            for index, loss in enumerate(("none", "before-move", "before-up")):
+                left = x + 150 * index
+                page.mouse.move(left, y)
+                overlay.evaluate("""el => el.addEventListener('pointerdown',
+                    e => el.dataset.pointer = e.pointerId, {once:true})""")
+                page.mouse.down()
+                release = "el => el.releasePointerCapture(Number(el.dataset.pointer))"
+                if loss == "before-move":
+                    overlay.evaluate(release)
+                page.mouse.move(left + 100, y + 70)
+                if loss == "before-up":
+                    overlay.evaluate(release)
+                page.mouse.up()
+                expect(rectangles).to_have_count(index + 1)
+                assert abs(rectangles.nth(index).bounding_box()["width"] - 100) < 4
+
+            # Release coordinates take precedence over a preceding unpressed
+            # move. The last gesture gets no pointerup and uses the move alone.
+            overlay.evaluate("""el => {
+                const {x, y} = el.getBoundingClientRect();
+                function send(type, dx, dy) {
+                    el.dispatchEvent(new PointerEvent(type, {
+                        pointerId: 99, pointerType: 'mouse', isPrimary: true,
+                        buttons: type === 'pointerdown' ? 1 : 0, bubbles: true,
+                        clientX: x + dx, clientY: y + dy
+                    }));
+                }
+                send('pointerdown', 60, 220);
+                send('pointerup', 160, 290);
+                send('pointerdown', 310, 290);
+                send('pointermove', 310, 290);
+                send('pointerup', 210, 220);
+                send('pointerdown', 360, 220);
+                send('pointermove', 460, 290);
+            }""")
+            expect(rectangles).to_have_count(6)
+            for remaining in reversed(range(6)):
+                get("#undo").click()
+                expect(rectangles).to_have_count(remaining)
+
             # Names are local to one screenshot. Hover temporarily overrides selection.
             get(".thumb").nth(1).click()
             get("[data-tool=rect]").click()
