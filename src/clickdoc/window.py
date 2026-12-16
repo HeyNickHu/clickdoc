@@ -48,7 +48,7 @@ def prepare_desktop() -> None:
         if missing:
             raise RuntimeError(
                 "请在「系统设置 → 隐私与安全性」中为"
-                + ("clickdoc" if getattr(sys, "frozen", False) else "终端或 IDE")
+                + ("ClickDoc" if getattr(sys, "frozen", False) else "终端或 IDE")
                 + "开启"
                 + "、".join(missing)
                 + "。更改后请完全退出并重新打开应用。"

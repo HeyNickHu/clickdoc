@@ -323,8 +323,8 @@ async function desktopStatus() {
   $('#desktopNote').textContent = ready
     ? shortcuts.record
       ? '按 ' + shortcuts.record + ' 开始或结束录制，倒计时 ' + values.quick + ' 秒后锁定当前窗口。'
-      : '点击 Mac 菜单栏中的 clickdoc 图标开始录制。'
-    : '请在「隐私与安全性」中允许 clickdoc 录制。截图和草稿只保存在本机。';
+      : '点击 Mac 菜单栏中的 ClickDoc 图标开始录制。'
+    : '请在「隐私与安全性」中允许 ClickDoc 录制。截图和草稿只保存在本机。';
   for (const btn of document.querySelectorAll('[data-permission]')) {
     const allowed = permissions[btn.dataset.permission];
     btn.disabled = allowed;

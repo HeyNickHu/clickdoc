@@ -8,10 +8,10 @@ folder = {"local": "local", "adhoc": "bundle", "community": "community", "releas
     mode
 ]
 background = "build/install.png"
-application = str((Path("build") / folder / "clickdoc.app").resolve())
+application = str((Path("build") / folder / "ClickDoc.app").resolve())
 files = [application]
 symlinks = {} if mode == "local" else {"Applications": "/Applications"}
-icon_locations = {"clickdoc.app": (150, 169), "Applications": (490, 169)}
+icon_locations = {"ClickDoc.app": (150, 169), "Applications": (490, 169)}
 window_rect = ((200, 140), (640, 360))
 icon_size = 104
 text_size = 14

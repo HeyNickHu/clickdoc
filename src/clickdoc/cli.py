@@ -1,4 +1,4 @@
-"""clickdoc command line."""
+"""ClickDoc command line."""
 
 import math
 import time
@@ -39,7 +39,7 @@ def main(
 ):
     """在本机录制窗口点击，制作图文操作指南。"""
     if show_version:
-        console.print(f"clickdoc {version('clickdoc')}")
+        console.print(f"ClickDoc {version('clickdoc')}")
         raise typer.Exit()
 
     if ctx.invoked_subcommand is None:

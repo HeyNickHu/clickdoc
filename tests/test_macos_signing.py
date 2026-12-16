@@ -31,9 +31,18 @@ def test_local_signer_never_rotates_silently(monkeypatch, tmp_path):
 
 
 def test_one_app_name_preserves_local_identity(monkeypatch, tmp_path):
-    assert local.INSTALLED.name == local.BUILT.name == release.APP.name == "clickdoc.app"
+    assert local.INSTALLED.name == local.BUILT.name == release.APP.name == "ClickDoc.app"
+    assert local.CERT_NAME == "clickdoc Local Code Signing"
     assert local.BUNDLE_ID == "io.github.heynickhu.clickdoc.local"
     monkeypatch.setattr(local, "INSTALLED", tmp_path)
+    monkeypatch.setattr(local, "bundle_id", lambda path: release.APP_ID)
+    with pytest.raises(SystemExit, match="其他签名渠道"):
+        local.check_previous("A" * 40)
+
+
+def test_legacy_installation_still_checks_signing_identity(monkeypatch, tmp_path):
+    (tmp_path / "clickdoc.app").mkdir()
+    monkeypatch.setattr(local, "INSTALLED", tmp_path / "ClickDoc.app")
     monkeypatch.setattr(local, "bundle_id", lambda path: release.APP_ID)
     with pytest.raises(SystemExit, match="其他签名渠道"):
         local.check_previous("A" * 40)

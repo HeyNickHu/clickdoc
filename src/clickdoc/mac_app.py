@@ -1,4 +1,4 @@
-"""Native macOS menu bar host for clickdoc. Imported only by the app bundle."""
+"""Native macOS menu bar host for ClickDoc. Imported only by the app bundle."""
 
 import os
 from concurrent.futures import Future, TimeoutError
@@ -90,7 +90,7 @@ class MenuDelegate(a.NSObject):
         )
         self.status.setVisible_(True)
         button = self.status.button()
-        button.setToolTip_("clickdoc · 录制操作指南")
+        button.setToolTip_("ClickDoc · 录制操作指南")
         button.setImagePosition_(a.NSImageLeading)
         self.menu = a.NSMenu.alloc().init()
         self.menu.setAutoenablesItems_(False)
@@ -98,7 +98,7 @@ class MenuDelegate(a.NSObject):
         self.status.setMenu_(self.menu)
         self.items = {}
         for name, title, symbol in [
-            ("info", "clickdoc", None),
+            ("info", "ClickDoc", None),
             (None, None, None),
             ("record", "开始录制", "record.circle"),
             ("choose", "选择窗口或区域…", "viewfinder"),
@@ -109,10 +109,10 @@ class MenuDelegate(a.NSObject):
             ("shortcuts", "全局快捷键", None),
             ("privacy", "录制权限…", "lock.shield"),
             ("settings", "设置…", "gearshape"),
-            ("about", "关于 clickdoc", "info.circle"),
+            ("about", "关于 ClickDoc", "info.circle"),
             (None, None, None),
             ("restart", "重新启动", "arrow.clockwise"),
-            ("quit", "退出 clickdoc", "power"),
+            ("quit", "退出 ClickDoc", "power"),
         ]:
             if name is None:
                 self.menu.addItem_(a.NSMenuItem.separatorItem())
@@ -280,7 +280,7 @@ class MenuDelegate(a.NSObject):
             icon, status = 3, "准备录制"
         button.setImage_(self.icons[icon])
         button.setTitle_(title)
-        summary = "clickdoc   ·   " + status + (title if active and not ending else "")
+        summary = "ClickDoc   ·   " + status + (title if active and not ending else "")
         self.items["info"].setTitle_(summary)
         button.setToolTip_(summary)
         items = self.items
@@ -398,7 +398,7 @@ class MenuDelegate(a.NSObject):
             elif kind == "backup":
                 self.project.save_backup(*value)
             elif kind == "warning":
-                alert("clickdoc", value)
+                alert("ClickDoc", value)
             elif kind == "permission":
                 if value == "accessibility" and not ax.AXIsProcessTrusted():
                     ax.AXIsProcessTrustedWithOptions({ax.kAXTrustedCheckOptionPrompt: True})

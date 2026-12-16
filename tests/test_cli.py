@@ -10,6 +10,12 @@ from clickdoc.recorder import Capture
 from clickdoc.window import Window
 
 
+def test_version_uses_product_name():
+    result = CliRunner().invoke(cli.app, ["--version"])
+    assert result.exit_code == 0
+    assert result.output.strip() == f"ClickDoc {cli.version('clickdoc')}"
+
+
 @pytest.mark.parametrize("temporary", [True, False])
 def test_no_review_and_cleanup(monkeypatch, tmp_path, temporary):
     target = Window(9, 1, "App", "Demo", 0, 0, 250, 150)

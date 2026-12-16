@@ -1,4 +1,4 @@
-"""Build clickdoc with a persistent, machine-local signing identity."""
+"""Build ClickDoc with a persistent, machine-local signing identity."""
 
 import argparse
 import hashlib
@@ -13,7 +13,7 @@ BUNDLE_ID = "io.github.heynickhu.clickdoc.local"
 CERT_NAME = "clickdoc Local Code Signing"
 KEYCHAIN = Path.home() / "Library/Keychains/login.keychain-db"
 ROOT = Path(__file__).resolve().parents[2]
-BUILT = ROOT / "build/local/clickdoc.app"
+BUILT = ROOT / "build/local/ClickDoc.app"
 INSTALLED = Path.home() / "Applications" / BUILT.name
 SECURITY = "/usr/bin/security"
 CODESIGN = "/usr/bin/codesign"
@@ -26,8 +26,16 @@ def fingerprint():
     )
     hashes = re.findall(r"^SHA-1 hash: ([0-9A-Fa-f]{40})$", output, re.MULTILINE)
     if len(hashes) > 1 or (output.strip() and not hashes):
-        raise SystemExit("无法唯一识别 clickdoc 签名证书，请检查登录钥匙串。")
+        raise SystemExit("无法唯一识别 ClickDoc 签名证书，请检查登录钥匙串。")
     return hashes[0].upper() if hashes else None
+
+
+def installed_app():
+    # A case-sensitive volume may still have the pre-rebrand bundle.
+    legacy = INSTALLED.with_name("clickdoc.app")
+    if not INSTALLED.exists() and not INSTALLED.is_symlink() and legacy.exists():
+        return legacy
+    return INSTALLED
 
 
 def initialize():
@@ -36,8 +44,9 @@ def initialize():
         check_previous(existing)
         print(f"复用已有证书 {existing}")
         return existing
-    if INSTALLED.exists() and bundle_id(INSTALLED) == BUNDLE_ID:
-        raise SystemExit("已安装的 clickdoc 缺少原证书，停止创建以免改变签名身份。")
+    installed = installed_app()
+    if installed.exists() and bundle_id(installed) == BUNDLE_ID:
+        raise SystemExit("已安装的 ClickDoc 缺少原证书，停止创建以免改变签名身份。")
     # Keep the private key in memory and pass it to Security.framework over a pipe.
     pem = subprocess.check_output(
         [
@@ -135,12 +144,13 @@ def bundle_id(path):
 def check_previous(identity):
     if not identity:
         raise SystemExit("未找到固定签名证书。首次使用请执行 local_sign.py init。")
-    if INSTALLED.is_symlink():
-        raise SystemExit("clickdoc 安装路径为符号链接，未修改。")
-    if INSTALLED.exists():
-        if bundle_id(INSTALLED) != BUNDLE_ID:
+    installed = installed_app()
+    if installed.is_symlink():
+        raise SystemExit("ClickDoc 安装路径为符号链接，未修改。")
+    if installed.exists():
+        if bundle_id(installed) != BUNDLE_ID:
             raise SystemExit("目标路径已有其他签名渠道的应用，请先备份并移走原版。")
-        verify(INSTALLED, identity)
+        verify(installed, identity)
     return identity
 
 

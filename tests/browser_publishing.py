@@ -249,7 +249,7 @@ def run(root, browser):
     cover.save(root / "cover.png")
     Image.new("RGB", (120, 60), "#85d2b7").save(root / "logo.png")
     lib = Library(root / "library")
-    pid = lib.create("快速上手 clickdoc", [Capture(raw, 210, 125, 1, "Clickdoc")] * 4)
+    pid = lib.create("快速上手 ClickDoc", [Capture(raw, 210, 125, 1, "ClickDoc")] * 4)
     page = browser.new_page(viewport={"width": 1440, "height": 940})
     errors = []
     page.on("pageerror", lambda e: errors.append(str(e)))

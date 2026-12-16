@@ -8,7 +8,7 @@ CLICKDOC_BUILD_MODE="${CLICKDOC_BUILD_MODE#--}"
 if [[ "$CLICKDOC_BUILD_MODE" == preview ]]; then CLICKDOC_BUILD_MODE=local; fi
 version=$("$python" packaging/version.py)
 dist=build/bundle
-name=clickdoc.app
+name=ClickDoc.app
 case "$CLICKDOC_BUILD_MODE" in
   local)
     "$python" packaging/macos/local_sign.py check
@@ -52,7 +52,7 @@ case "$channel" in
 esac
 mkdir -p "dist/$channel"
 out="dist/$channel/clickdoc-$version-macos-$(uname -m)$suffix.dmg"
-"$python" -m dmgbuild -s packaging/macos/dmg.py "clickdoc" "$out"
+"$python" -m dmgbuild -s packaging/macos/dmg.py "ClickDoc" "$out"
 hdiutil verify "$out"
 (cd "dist/$channel" && shasum -a 256 "${out##*/}" > "${out##*/}.sha256" && shasum -a 256 -c "${out##*/}.sha256")
 echo "$out"

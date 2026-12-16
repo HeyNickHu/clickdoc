@@ -2,7 +2,7 @@
 
 ## 用户如何更新
 
-从 [GitHub Releases](https://github.com/HeyNickHu/clickdoc/releases) 选择与本机架构匹配的 DMG，退出 clickdoc，再将新版拖到原安装位置并替换。项目默认保存在 `~/.clickdoc`，更新时无需删除项目。首次安装参见[图文指南](../README.md#安装-mac-版)。
+从 [GitHub Releases](https://github.com/HeyNickHu/clickdoc/releases) 选择与本机架构匹配的 DMG，退出 ClickDoc，再将新版拖到原安装位置并替换。项目默认保存在 `~/.clickdoc`，更新时无需删除项目。首次安装参见[图文指南](../README.md#安装-mac-版)。
 
 社区版采用 Ad-hoc 临时签名，未经 Apple 公证。首次启动可能遇到开发者验证提示，更新后也可能需要重新确认打开或授予辅助功能、屏幕录制权限。即使 Bundle ID 相同，临时签名也无法保证权限继承。切换签名渠道前请退出旧版，避免同时运行多份副本。
 
@@ -15,7 +15,7 @@
 | `--community` | `io.github.heynickhu.clickdoc` | GitHub 社区版，临时签名，无需开发者证书 |
 | `--release` | `io.github.heynickhu.clickdoc` | Apple 公证版，固定 Apple 团队，使用 Developer ID Application 签名和公证 |
 
-所有构建都使用 `clickdoc.app` 和显示名 **clickdoc**。本地更新请继续使用原签名渠道，在原路径替换应用。源码用户可以按使用手册建立自己的本机签名身份。请保留原登录钥匙串中的签名密钥。它不可导出，丢失后新生成的身份无法继承旧授权。禁止把签名密钥、证书密码或公证凭据放进仓库或发布包。
+当前构建使用 `ClickDoc.app` 和显示名 **ClickDoc**。可执行文件仍为 `Contents/MacOS/clickdoc`。v0.5.0 安装包中的旧名称为 `clickdoc.app`。在区分大小写的磁盘上更新时，请先退出旧版，将旧应用改名为 `ClickDoc.app` 再原位替换，避免同时保留两份应用。本地更新请继续使用原签名渠道，在原路径替换应用。源码用户可以按使用手册建立自己的本机签名身份。请保留原登录钥匙串中的签名密钥。它不可导出，丢失后新生成的身份无法继承旧授权。禁止把签名密钥、证书密码或公证凭据放进仓库或发布包。
 
 ## 维护者构建社区版
 
@@ -41,13 +41,13 @@ v0.5.0 社区包使用原标签的应用源码和 wheel，配合标签发布后�
 1. 在 Mac 上按使用手册 创建构建环境。更新 `pyproject.toml` 中的 `project.version` 和递增的 `tool.clickdoc.build`，重新执行可编辑安装。
 2. 安装有效的 Developer ID Application 证书和对应私钥。用 `security find-identity -v -p codesigning` 确认团队。若同一团队同时有多张有效证书，用 `CLICKDOC_DEVELOPER_ID_SHA1` 指定本次签名证书。续期时保持同一团队，正式版身份规则不固定某一张证书的指纹。
 3. 用 `xcrun notarytool store-credentials clickdoc-notary` 交互式配置钥匙串。下列发布命令会将构建的应用和 DMG 提交给 Apple 公证。录制和编辑无需这些凭据。
-4. 从上次正式发布的同架构 DMG 挂载或复制出 `clickdoc.app`，放在构建目录之外。请使用已发布的原件，保留签名。
+4. 从上次正式发布的同架构 DMG 挂载或复制出 `ClickDoc.app`（旧版为 `clickdoc.app`），放在构建目录之外。请使用已发布的原件，保留签名。
 
 ```bash
 export PYTHON=build/macos-env/bin/python
 export CLICKDOC_TEAM_ID='<Apple 团队的十位标识>'
 export CLICKDOC_NOTARY_PROFILE=clickdoc-notary
-CLICKDOC_PREVIOUS_APP='/Volumes/clickdoc/clickdoc.app' packaging/macos/build.sh --release
+CLICKDOC_PREVIOUS_APP='/Volumes/ClickDoc/ClickDoc.app' packaging/macos/build.sh --release
 ```
 
 仅首次发行 Developer ID 版时，没有上一个公开签名版本可供对照。上面最后一行改为 `CLICKDOC_FIRST_RELEASE=1 packaging/macos/build.sh --release`，不要将此标志持久化。后续构建会核对团队、应用标识、强化运行时、安全时间戳，并要求新旧应用能双向满足对方的指定要求。任何检查失败都应先排查原因，避免切换签名渠道。
@@ -73,7 +73,7 @@ version=$("$PYTHON" packaging/version.py)
 
 验证脚本读取同名 SHA-256 文件，校验映像并以只读方式挂载。它把应用复制到临时目录，核对版本、签名和包内文件，在独立项目库中执行应用内测试。移除测试副本后，会重新打开临时项目并卸载映像。脚本不会替换已安装的应用，也不会重置系统权限。
 
-本机包在安装界面提示用 ⇧⌘G 打开 `~/Applications`，避免把个人主目录写进映像。社区包、测试包和公证包提供指向系统「应用程序」的拖放快捷方式。卸载时先退出 clickdoc，再把应用移入废纸篓。项目库、已导出的文档和本机签名密钥会保留。
+本机包在安装界面提示用 ⇧⌘G 打开 `~/Applications`，避免把个人主目录写进映像。社区包、测试包和公证包提供指向系统「应用程序」的拖放快捷方式。卸载时先退出 ClickDoc，再把应用移入废纸篓。项目库、已导出的文档和本机签名密钥会保留。
 
 ### GitHub Actions
 

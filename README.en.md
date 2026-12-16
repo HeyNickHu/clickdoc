@@ -1,8 +1,8 @@
 <div align="center">
-  <h1><img src="src/clickdoc/reviewer/app.png" width="42" align="middle" alt=""> clickdoc</h1>
+  <h1><img src="src/clickdoc/reviewer/app.png" width="42" align="middle" alt=""> ClickDoc</h1>
   <p><strong>Turn clicks into step-by-step guides.</strong></p>
   <p>Each recorded click gets a screenshot, a red ring and a step number. Everything runs locally, without an account or AI service.</p>
-  <a href="https://github.com/HeyNickHu/clickdoc/releases/download/v0.5.0/clickdoc-0.5.0-macos-arm64.dmg"><img src="docs/download-mac-en.svg" width="220" alt="Download clickdoc v0.5.0 for Mac (DMG)"></a>
+  <a href="https://github.com/HeyNickHu/clickdoc/releases/download/v0.5.0/clickdoc-0.5.0-macos-arm64.dmg"><img src="docs/download-mac-en.svg" width="220" alt="Download ClickDoc v0.5.0 for Mac (DMG)"></a>
   <p>Apple silicon · macOS 13+ · v0.5.0 · <a href="#install-on-mac">First launch</a></p>
   <p><a href="README.md">简体中文</a> · <a href="#cli-installation">Cross-platform CLI</a> · <a href="https://github.com/HeyNickHu/clickdoc/releases/download/v0.5.0/clickdoc-example.pdf">Sample PDF</a> · <a href="docs/guide.zh-CN.md">Manual (Chinese)</a> · <a href="CHANGELOG.md">Changelog</a> · <a href="LICENSE">MIT</a></p>
 </div>
@@ -25,19 +25,21 @@ Requires **Apple silicon (M series) and macOS 13 or later**. Check your chip in 
 
 **1. Download and install**
 
-**[⬇ Download the clickdoc v0.5.0 DMG](https://github.com/HeyNickHu/clickdoc/releases/download/v0.5.0/clickdoc-0.5.0-macos-arm64.dmg)**
+The v0.5.0 download still shows the original lowercase name `clickdoc` in Finder and System Settings.
 
-Open the DMG and drag **clickdoc** onto **Applications**. Once copying finishes, eject the disk image and launch clickdoc from Applications.
+**[⬇ Download the ClickDoc v0.5.0 DMG](https://github.com/HeyNickHu/clickdoc/releases/download/v0.5.0/clickdoc-0.5.0-macos-arm64.dmg)**
 
-<p align="center"><img src="docs/mac-install.png" width="560" alt="Installation diagram showing clickdoc on the left and Applications on the right"></p>
+Open the DMG and drag **ClickDoc** onto **Applications**. Once copying finishes, eject the disk image and launch ClickDoc from Applications.
 
-**2. First launch**　This community build uses an ad hoc signature and has not been notarized by Apple. If macOS cannot verify the developer or check the app, first confirm you have an unmodified copy from [this project's GitHub Releases](https://github.com/HeyNickHu/clickdoc/releases/tag/v0.5.0). Only if you trust the download, go to **System Settings → Privacy &amp; Security**, find clickdoc, select **Open Anyway** and confirm. Stop if macOS reports malware, the file is damaged or the checksum differs. [Apple's instructions](https://support.apple.com/en-us/102445)
+<p align="center"><img src="docs/mac-install.png" width="560" alt="Installation diagram showing ClickDoc on the left and Applications on the right"></p>
 
-**3. Enable recording**　Choose **新建录制** (New recording). Use each **前往设置** button to grant clickdoc Accessibility and Screen Recording (Screen &amp; System Audio Recording on some versions). Return to clickdoc and choose **重新检查**. Quit and reopen if prompted. Editing existing projects does not require these permissions.
+**2. First launch**　This community build uses an ad hoc signature and has not been notarized by Apple. If macOS cannot verify the developer or check the app, first confirm you have an unmodified copy from [this project's GitHub Releases](https://github.com/HeyNickHu/clickdoc/releases/tag/v0.5.0). Only if you trust the download, go to **System Settings → Privacy &amp; Security**, find ClickDoc, select **Open Anyway** and confirm. Stop if macOS reports malware, the file is damaged or the checksum differs. [Apple's instructions](https://support.apple.com/en-us/102445)
+
+**3. Enable recording**　Choose **新建录制** (New recording). Use each **前往设置** button to grant ClickDoc Accessibility and Screen Recording (Screen &amp; System Audio Recording on some versions). Return to ClickDoc and choose **重新检查**. Quit and reopen if prompted. Editing existing projects does not require these permissions.
 
 <p align="center"><img src="docs/mac-permissions.png" width="440" alt="New recording dialog with separate settings buttons for Accessibility and Screen Recording"></p>
 
-**Updates**　Quit clickdoc and replace the app in its original location. Projects stay in `~/.clickdoc`. macOS may ask again for launch approval or recording permissions.
+**Updates**　Quit ClickDoc and replace the app in its original location. Projects stay in `~/.clickdoc`. macOS may ask again for launch approval or recording permissions.
 
 ## CLI installation
 
@@ -66,12 +68,12 @@ With uv, run `uv run clickdoc record`. Run `clickdoc` alone to open the project 
 
 | Tool | Capture | Sharing and export |
 | --- | --- | --- |
-| **clickdoc** | Mac app or CLI on macOS, Windows and Linux (X11) | Local Markdown with images, standalone HTML and A4 PDF |
+| **ClickDoc** | Mac app or CLI on macOS, Windows and Linux (X11) | Local Markdown with images, standalone HTML and A4 PDF |
 | [Scribe](https://scribe.com/pricing) | Web on Basic, desktop on Pro Personal | Links and embeds, plus PDF, HTML and Markdown on Pro Personal |
 | [FlowDoc](https://github.com/avin045/FlowDoc#readme) | Windows app, Linux source build or Chrome and Edge extensions | PDF, Word, HTML and Markdown |
 | [StepCast](https://github.com/markusleben/StepCast#readme) | macOS menu bar app | HTML, Markdown and PDF |
 
-For an internal walkthrough, mask sensitive fields in clickdoc, check the preview and send just `guide.html`. Your teammate can open it offline in a browser.
+For an internal walkthrough, mask sensitive fields in ClickDoc, check the preview and send just `guide.html`. Your teammate can open it offline in a browser.
 
 ## Working with projects
 
@@ -89,7 +91,7 @@ Replace the sample ID with one from `clickdoc list`. Drafts and the original ima
 
 ## Platform notes
 
-- **macOS** targets macOS 13+ and has been tested on Apple silicon. Grant Accessibility and Screen Recording to clickdoc, or to the terminal for CLI capture. Restart the relevant app if requested.
+- **macOS** targets macOS 13+ and has been tested on Apple silicon. Grant Accessibility and Screen Recording to ClickDoc, or to the terminal for CLI capture. Restart the relevant app if requested.
 - **Windows** uses the CLI and an interactive desktop. Protected content and elevated windows may be unavailable.
 - **Linux** requires an X11 desktop with an active window manager. Choose an Xorg session if you normally use Wayland.
 
@@ -104,7 +106,7 @@ build/macos-env/bin/python packaging/macos/local_sign.py init
 PYTHON=build/macos-env/bin/python packaging/macos/build.sh --local
 ```
 
-Quit clickdoc. Copy `clickdoc.app` from the image in `dist/local/` to `~/Applications`. For upgrades, reinstall the updated dependencies and build again with the same key. Replace the app at the same path. To uninstall, quit and remove just the app. Your library and exports remain separate. Switching signing channels may require fresh permission grants.
+Quit ClickDoc. Copy `ClickDoc.app` from the image in `dist/local/` to `~/Applications`. For upgrades, reinstall the updated dependencies and build again with the same key. Replace the app at the same path. To uninstall, quit and remove just the app. Your library and exports remain separate. Switching signing channels may require fresh permission grants.
 
 ## Development
 
@@ -114,14 +116,14 @@ python -m pytest -q
 ruff check src tests packaging
 ```
 
-[Browser tests](docs/guide.zh-CN.md#开发和测试) · [Mac distribution notes](docs/macos-release.md) · [Report an issue](https://github.com/HeyNickHu/clickdoc/issues) · [MIT license](LICENSE)
+[Browser tests](docs/guide.zh-CN.md#开发和测试) · [Mac distribution notes](docs/macos-release.md) · [Media kit](docs/media-kit.md) · [Report an issue](https://github.com/HeyNickHu/clickdoc/issues) · [MIT license](LICENSE)
 
 Created by [HeyNickHu](https://github.com/HeyNickHu) with development and testing assistance from [Codex](https://github.com/codex).
 
 <details>
 <summary>Advanced options · Verify the Mac installer (optional)</summary>
 
-You only need the DMG to install clickdoc. To verify the download before installing, save the [SHA-256 checksum file](https://github.com/HeyNickHu/clickdoc/releases/download/v0.5.0/clickdoc-0.5.0-macos-arm64.dmg.sha256) in the same folder as the DMG. Keep both original filenames. Open Terminal in that folder and run the following command.
+You only need the DMG to install ClickDoc. To verify the download before installing, save the [SHA-256 checksum file](https://github.com/HeyNickHu/clickdoc/releases/download/v0.5.0/clickdoc-0.5.0-macos-arm64.dmg.sha256) in the same folder as the DMG. Keep both original filenames. Open Terminal in that folder and run the following command.
 
 ```bash
 shasum -a 256 -c clickdoc-0.5.0-macos-arm64.dmg.sha256

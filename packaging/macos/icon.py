@@ -1,4 +1,4 @@
-"""Draw the clickdoc target and pointer from the editor wordmark at iconset sizes."""
+"""Draw the ClickDoc target and pointer from the editor wordmark at iconset sizes."""
 
 import sys
 from pathlib import Path

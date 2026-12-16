@@ -114,7 +114,7 @@ def test_mac_native_capture_restores_mss_flags(monkeypatch):
 
 def test_ignore_recording_controls_in_same_window(tmp_path, monkeypatch):
     target = Window(3, 1, "Browser", "Documentation", 0, 0, 100, 80)
-    controls = replace(target, title="clickdoc · test-key · 录制中")
+    controls = replace(target, title="ClickDoc · test-key · 录制中")
     monkeypatch.setattr(recorder, "active_window", lambda *args: controls)
     session = recorder.Recorder(target, tmp_path, exclude_title="test-key")
     screen = Mock()

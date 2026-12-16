@@ -32,7 +32,7 @@
   if (logo) logo.outerHTML = image;
   const panel = document.createElement('dialog');
   panel.id = 'preferences';
-  panel.setAttribute('aria-label', 'clickdoc 设置');
+  panel.setAttribute('aria-label', 'ClickDoc 设置');
   const find = (s) => panel.querySelector(s);
   const all = (s) => [...panel.querySelectorAll(s)];
 
@@ -48,7 +48,7 @@
     let label;
     if (top === panel) {
       const tab = find('[data-page][aria-pressed=true]')?.dataset.page;
-      label = tab === 'about' ? '关于 clickdoc' : '设置 · ' + groups[tab];
+      label = tab === 'about' ? '关于 ClickDoc' : '设置 · ' + groups[tab];
     } else if (top) {
       label = top.querySelector('h2')?.textContent;
     }
@@ -57,7 +57,7 @@
       const name = titleField.value.trim() || titleField.placeholder;
       label = proof.hidden ? name : '预览 · ' + name;
     }
-    const title = 'clickdoc — ' + (label || '指南编辑器');
+    const title = 'ClickDoc — ' + (label || '指南编辑器');
     if (document.title !== title) document.title = title;
   }
   const titleObserver = new MutationObserver((changes) => {
@@ -257,7 +257,7 @@
       [75, 'JPEG 75%'],
     ])}</div></div>
     <div data-pref-view="keys" hidden>${heading('keys')}<div class="prefBox">${toggle('全局快捷键', 'enabled', '仅注册指定组合键。暂停和撤销只在录制期间启用。')}</div><h3>录制控制</h3><div class="prefBox">${keys}</div><p>⌃ Control　⌥ Option　⇧ Shift　⌘ Command</p><p>保存时检查重复和系统占用，如果发生冲突会沿用原来的快捷键。</p></div>
-    <div data-pref-view="about" class="prefAbout" hidden>${image}<h2>clickdoc</h2><p id="appVersion"></p><p>记录点击，整理步骤，分享操作指南。</p>
+    <div data-pref-view="about" class="prefAbout" hidden>${image}<h2>ClickDoc</h2><p id="appVersion"></p><p>记录点击，整理步骤，分享操作指南。</p>
     <div class="prefLinks">${links.map(([id, label]) => '<button data-site="' + id + '">' + label + ' ↗</button>').join('')}</div>
     <button class="outline" id="checkVersion">检查更新</button><p id="updateResult" role="status">仅在点击时连接 GitHub，不发送项目内容。</p>
     <button class="primary" hidden data-site="releases">查看新版本 ↗</button></div>

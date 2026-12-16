@@ -16,6 +16,7 @@ MEDIA = {
     "docs/editor-dark.png",
     "docs/pdf-preview.png",
     "docs/walkthrough.gif",
+    "docs/clickdoc-demo.mp4",
     "docs/social-preview.png",
 }
 BLOCKED = {

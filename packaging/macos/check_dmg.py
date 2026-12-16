@@ -11,7 +11,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 ROOT = Path(__file__).resolve().parents[2]
-APP = "clickdoc.app"
+APP = "ClickDoc.app"
 
 
 def run(*args, **kwargs):
@@ -24,6 +24,9 @@ def verify(image, mount, work, channel):
     ]()
     suffix = {"adhoc": ".testing", "local": ".local", "release": "", "community": ""}[channel]
     expected = {
+        "CFBundleName": "ClickDoc",
+        "CFBundleDisplayName": "ClickDoc",
+        "CFBundleExecutable": "clickdoc",
         "CFBundleIdentifier": "io.github.heynickhu.clickdoc" + suffix,
         "CFBundleVersion": build,
         "CFBundleShortVersionString": short,

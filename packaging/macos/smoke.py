@@ -30,9 +30,10 @@ def check(runtime, root):
         bundle.objectForInfoDictionaryKey_("CFBundleShortVersionString")
         == version("clickdoc").split("rc")[0]
     )
-    assert Path(bundle.bundlePath()).name == "clickdoc.app"
+    assert Path(bundle.bundlePath()).name == "ClickDoc.app"
     for field in ("CFBundleName", "CFBundleDisplayName"):
-        assert bundle.objectForInfoDictionaryKey_(field) == "clickdoc"
+        assert bundle.objectForInfoDictionaryKey_(field) == "ClickDoc"
+    assert bundle.objectForInfoDictionaryKey_("CFBundleExecutable") == "clickdoc"
 
     def get(route):
         with urlopen(runtime.server.url + route, timeout=5) as response:
@@ -106,7 +107,7 @@ def exercise(delegate, root, errors):
         raise RuntimeError(f"Window test timed out: {condition}")
 
     def expect_title(label):
-        expected = "clickdoc — " + label
+        expected = "ClickDoc — " + label
         wait(
             lambda: main_thread(lambda send: send(delegate.project.window.title())) == expected
         )
@@ -167,7 +168,7 @@ def exercise(delegate, root, errors):
         assert runtime.preferences.values["debounce"] == 0.5
         runtime.events.put(("action", "about"))
         wait("document.querySelector('#preferences[open] #appVersion')")
-        expect_title("关于 clickdoc")
+        expect_title("关于 ClickDoc")
         expected = "版本 " + version("clickdoc").replace("rc", " RC")
         assert js("document.querySelector('#appVersion').textContent") == expected
         js("document.querySelector('.prefCancel').click()")
@@ -342,4 +343,4 @@ def smoke():
             if getattr(delegate, "bindings", None):
                 delegate.bindings.close()
             runtime.close()
-    print("clickdoc bundle smoke passed")
+    print("ClickDoc bundle smoke passed")

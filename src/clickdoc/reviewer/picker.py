@@ -30,7 +30,7 @@ def _dialog(directory):
             if not directory:
                 return ""
         panel.setDirectoryURL_(NSURL.fileURLWithPath_isDirectory_(directory, True))
-        panel.setMessage_("选择 clickdoc 文档的保存位置")
+        panel.setMessage_("选择 ClickDoc 文档的保存位置")
         panel.setPrompt_("选择文件夹")
         app.activateIgnoringOtherApps_(True)
         return panel.URL().path() if panel.runModal() == NSModalResponseOK else ""

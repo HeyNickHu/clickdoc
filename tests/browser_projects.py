@@ -75,7 +75,7 @@ def run(root, browser):
             get(".item").hover()
             expect(get(".removeStep")).to_have_css("opacity", "1")
             widths = []
-            for title in ("123", "安装  clickdoc", "操作指南", "", "长标题" * 50, "123"):
+            for title in ("123", "安装  ClickDoc", "操作指南", "", "长标题" * 50, "123"):
                 get("#title").fill(title)
                 widths.append(get("#title").bounding_box()["width"])
                 if title == "操作指南":

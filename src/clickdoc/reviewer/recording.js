@@ -62,7 +62,7 @@ async function recordWindow(params) {
   try {
     let state = await projectRequest('record', params);
     job = state.job;
-    document.title = 'clickdoc · ' + job + ' · 录制中';
+    document.title = 'ClickDoc · ' + job + ' · 录制中';
     while (!state.done) {
       if (!stopping && !state.finishing) {
         dialog.classList.toggle('paused', !!state.paused);
@@ -116,7 +116,7 @@ async function recordingStatus() {
     if (!response.ok) throw Error();
     return await response.json();
   } catch {
-    throw Error('无法读取录制权限，请重新检查或重启 clickdoc。');
+    throw Error('无法读取录制权限，请重新检查或重启 ClickDoc。');
   } finally {
     clearTimeout(timer);
   }
@@ -158,7 +158,7 @@ function checkRecordingAccess(panel, onReady) {
       message.textContent =
         manual === true
           ? '仍缺少「' + missing.join('」和「') + '」权限，请检查系统设置。'
-          : '请在「隐私与安全性」中为 clickdoc 开启以下权限。';
+          : '请在「隐私与安全性」中为 ClickDoc 开启以下权限。';
     } catch (err) {
       message.textContent = err.message;
     } finally {
@@ -199,7 +199,7 @@ function recordingOptions(extra) {
        <button type="button" class="outline" data-kind="accessibility">前往设置</button></div>
      <div><span>屏幕录制<small>预览和截取目标窗口</small></span>
        <button type="button" class="outline" data-kind="screen">前往设置</button></div>
-     <small>授权后返回此窗口即可继续。若权限未生效，请从菜单栏重新启动 clickdoc。</small>
+     <small>授权后返回此窗口即可继续。若权限未生效，请从菜单栏重新启动 ClickDoc。</small>
    </div>
  </section>
  <div class="recordSetup">
@@ -301,7 +301,7 @@ function recordingOptions(extra) {
         if (!(err instanceof TypeError)) throw err;
         if (i)
           throw Error(
-            '无法连接本地服务。请确认 clickdoc 仍在运行，并从菜单栏或终端重新打开项目库。',
+            '无法连接本地服务。请确认 ClickDoc 仍在运行，并从菜单栏或终端重新打开项目库。',
           );
         await new Promise((resolve) => setTimeout(resolve, 250));
       }

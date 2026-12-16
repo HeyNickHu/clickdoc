@@ -43,7 +43,7 @@ def paint(scale, version, mode):
         "community": "  ·  COMMUNITY",
         "release": "",
     }[mode]
-    label("clickdoc", 39, 27, weight=0.38)
+    label("ClickDoc", 39, 27, weight=0.38)
     label(version.replace("rc", " RC") + channel, 69, 12, "486186", 0.2)
     color("2362ed").set()
     arrow = a.NSBezierPath.bezierPath()
@@ -60,11 +60,11 @@ def paint(scale, version, mode):
         # Finder symlinks cannot expand ~. Never embed a developer's home path.
         label("⇧⌘G", 148, 31, "2353b5", 0.25, 489)
         label("~/Applications", 188, 17, weight=0.25, x=489)
-        label("在访达中打开个人应用程序文件夹，将 clickdoc 拖入", 287, 16, weight=0.23)
-        label("Open ~/Applications in Finder and drag clickdoc there.", 315, 13, "445775")
+        label("在访达中打开个人应用程序文件夹，将 ClickDoc 拖入", 287, 16, weight=0.23)
+        label("Open ~/Applications in Finder and drag ClickDoc there.", 315, 13, "445775")
     else:
-        label("将 clickdoc 拖到右侧的「应用程序」", 287, 17, weight=0.23)
-        label("Drag clickdoc to Applications to install.", 315, 14, "445775")
+        label("将 ClickDoc 拖到右侧的「应用程序」", 287, 17, weight=0.23)
+        label("Drag ClickDoc to Applications to install.", 315, 14, "445775")
     a.NSGraphicsContext.restoreGraphicsState()
     bitmap.setSize_((width, height))
     return bytes(bitmap.representationUsingType_properties_(a.NSBitmapImageFileTypePNG, {}))

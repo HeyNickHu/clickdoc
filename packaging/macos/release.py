@@ -14,7 +14,7 @@ from tempfile import TemporaryDirectory
 
 APP_ID = "io.github.heynickhu.clickdoc"
 ROOT = Path(__file__).resolve().parents[2]
-APP = ROOT / "build/release/clickdoc.app"
+APP = ROOT / "build/release/ClickDoc.app"
 CODESIGN = "/usr/bin/codesign"
 XCRUN = "/usr/bin/xcrun"
 
@@ -141,7 +141,7 @@ def package(identity, profile):
         staged.mkdir()
         dmg = staged / (name + ".dmg")
         os.environ["CLICKDOC_BUILD_MODE"] = "release"
-        run(sys.executable, "-m", "dmgbuild", "-s", "packaging/macos/dmg.py", "clickdoc", dmg)
+        run(sys.executable, "-m", "dmgbuild", "-s", "packaging/macos/dmg.py", "ClickDoc", dmg)
         run(CODESIGN, "--force", "--timestamp", "--sign", identity, dmg)
         notarize(dmg, dmg, profile)
         run("/usr/bin/hdiutil", "verify", dmg)

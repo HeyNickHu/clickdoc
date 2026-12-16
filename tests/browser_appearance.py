@@ -57,7 +57,7 @@ def run(root, browser):
                         box["x"] + box["width"] / 2,
                         box["y"] + box["height"] / 2,
                         1,
-                        "clickdoc",
+                        "ClickDoc",
                     )
                 )
             get("#sourcePicker .buttons button").first.click()

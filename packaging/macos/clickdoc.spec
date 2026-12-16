@@ -53,18 +53,19 @@ exe = EXE(
 coll = COLLECT(exe, a.binaries, a.datas, name="clickdoc")
 app = BUNDLE(
     coll,
-    name="clickdoc.app",
+    name="ClickDoc.app",
     icon=str(root / "build/clickdoc.icns"),
     bundle_identifier=bundle_id,
     info_plist={
-        "CFBundleDisplayName": "clickdoc",
+        "CFBundleName": "ClickDoc",
+        "CFBundleDisplayName": "ClickDoc",
         "CFBundleShortVersionString": short_version,
         "CFBundleVersion": build_number,
         "LSUIElement": True,
         "LSMultipleInstancesProhibited": True,
         "LSMinimumSystemVersion": "13.0",
         "NSHighResolutionCapable": True,
-        "NSHumanReadableCopyright": "clickdoc · MIT License",
+        "NSHumanReadableCopyright": "ClickDoc · MIT License",
         "NSAccessibilityUsageDescription": "仅在录制时识别鼠标点击和控件名称，用于生成本机操作指南。",
         "NSScreenCaptureUsageDescription": "仅在选择来源或录制时获取截图，所有内容保存在本机。",
     },

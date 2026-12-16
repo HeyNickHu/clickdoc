@@ -14,17 +14,17 @@ def install_menus(target):
     main = a.NSMenu.alloc().init()
     for name, commands in (
         (
-            "clickdoc",
+            "ClickDoc",
             [
-                ("关于 clickdoc", "showAbout:", ""),
+                ("关于 ClickDoc", "showAbout:", ""),
                 ("检查更新…", "showUpdates:", ""),
                 None,
                 ("设置…", "showSettings:", ","),
                 None,
-                ("隐藏 clickdoc", "hide:", "h"),
+                ("隐藏 ClickDoc", "hide:", "h"),
                 ("显示全部", "unhideAllApplications:", ""),
                 None,
-                ("退出 clickdoc", "terminate:", "q"),
+                ("退出 ClickDoc", "terminate:", "q"),
             ],
         ),
         ("文件", [("我的项目", "showLibrary:", "1"), ("关闭窗口", "performClose:", "w")]),
@@ -195,7 +195,7 @@ class ProjectWindow(a.NSObject):
         )
         self.window.setReleasedWhenClosed_(False)
         self.set_appearance(runtime.server.appearance)
-        self.window.setTitle_("clickdoc")
+        self.window.setTitle_("ClickDoc")
         self.window.setContentMinSize_((min(size[0], 920), min(size[1], 600)))
         self.window.setCollectionBehavior_(a.NSWindowCollectionBehaviorFullScreenPrimary)
         self.window.center()
@@ -215,7 +215,7 @@ class ProjectWindow(a.NSObject):
     def observeValueForKeyPath_ofObject_change_context_(self, key, view, change, context):
         if key == "title" and view == self.view:
             title = view.title() or ""
-            if title.startswith("clickdoc — "):
+            if title.startswith("ClickDoc — "):
                 self.window.setTitle_(title)
             return
         objc.super(ProjectWindow, self).observeValueForKeyPath_ofObject_change_context_(
