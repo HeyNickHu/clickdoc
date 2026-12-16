@@ -202,7 +202,9 @@ def test_transparent_text_in_export(captures, tmp_path):
     assert rendered.getpixel((left + 2, top + 2)) == base.getpixel((left + 2, top + 2))
     assert rendered.getpixel((right - 2, bottom - 2)) == base.getpixel((right - 2, bottom - 2))
     assert ImageChops.difference(rendered, base).getbbox()
-    assert (18, 79, 65) not in [c for _, c in rendered.getcolors(100000)]
+    colors = {c for _, c in rendered.getcolors(100000)}
+    assert (237, 36, 54) in colors
+    assert (18, 79, 65) not in colors
     export_guide(tmp_path / "text", "Demo", [Step(capture)])
     with Image.open(tmp_path / "text/assets/step_01.png") as saved:
         assert not ImageChops.difference(saved, rendered).getbbox()

@@ -129,7 +129,7 @@ def _paint(
             draw.multiline_text(
                 (left + pad - box[0], top + pad - box[1]),
                 mark.text,
-                fill="#083f34",
+                fill=RED,
                 font=font,
                 stroke_width=max(1, round(scale * mark.size / 100)),
                 stroke_fill="white",

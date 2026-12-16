@@ -203,6 +203,7 @@ def run(root, browser):
             get('[aria-label="修改标注文字"]').click()
             get("#labelText").fill("新建项目")
             # Text stays in place during editing and while thumbnails render.
+            expect(editor).to_have_css("color", "rgb(237, 36, 54)")
             style = text_style(editor)
             with server.preview_slots, server.preview_slots:
                 editor.press("Enter")
