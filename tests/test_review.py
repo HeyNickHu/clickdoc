@@ -53,6 +53,11 @@ def test_review_loopback_and_shutdown(tmp_path, captures, monkeypatch):
             assert request(url + "../README.md")[0] == 404
             step = {"id": 2, "title": "", "description": "test"}
             data = {"title": "changed", "steps": [step]}
+            assert request(url + "folder", {}, Origin="https://example.org")[0] == 403
+            headers = {"Content-Length": str(8 * 1024 * 1024 + 1)}
+            assert request(url + "draft", {}, **headers)[0] == 413
+            assert request(url + "export", dict(data, output=str(tmp_path / "other")))[0] == 400
+            assert not (tmp_path / "other").exists()
             assert request(url + "export", data, Origin="https://example.org")[0] == 403
             assert request(url + "export", dict(data, steps=[step, step]))[0] == 400
             bad_step = dict(step, edits={"marks": [{"kind": "mask", "points": [-1, 0, 1, 2]}]})

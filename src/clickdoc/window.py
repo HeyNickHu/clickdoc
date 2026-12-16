@@ -47,9 +47,11 @@ def prepare_desktop() -> None:
             missing.append("屏幕录制（屏幕与系统音频录制）")
         if missing:
             raise RuntimeError(
-                "请在「系统设置 → 隐私与安全性」中为终端或 IDE 开启"
+                "请在「系统设置 → 隐私与安全性」中为"
+                + ("clickdoc" if getattr(sys, "frozen", False) else "终端或 IDE")
+                + "开启"
                 + "、".join(missing)
-                + "，完全退出并重新打开终端或 IDE。"
+                + "。更改后请完全退出并重新打开应用。"
             )
     elif sys.platform == "win32":
         import ctypes
@@ -99,26 +101,28 @@ def _mac_window(rows, pid: int, point) -> Window | None:
 
 
 def _darwin(point):
+    import objc
     import Quartz as q
     from AppKit import NSWorkspace
 
-    active = NSWorkspace.sharedWorkspace().frontmostApplication()
-    if not active:
-        return None
-    rows = q.CGWindowListCopyWindowInfo(
-        q.kCGWindowListOptionOnScreenOnly | q.kCGWindowListExcludeDesktopElements,
-        q.kCGNullWindowID,
-    )
-    return _mac_window(rows or [], active.processIdentifier(), point)
+    with objc.autorelease_pool():
+        active = NSWorkspace.sharedWorkspace().frontmostApplication()
+        if not active:
+            return None
+        rows = q.CGWindowListCopyWindowInfo(
+            q.kCGWindowListOptionOnScreenOnly | q.kCGWindowListExcludeDesktopElements,
+            q.kCGNullWindowID,
+        )
+        return _mac_window(rows or [], active.processIdentifier(), point)
 
 
-def _windows(point):
+def _windows(point, handle=None):
     import ctypes as c
     from ctypes import wintypes as w
 
     api = c.windll.user32
     api.GetForegroundWindow.restype = w.HWND
-    handle = api.GetForegroundWindow()
+    handle = handle or api.GetForegroundWindow()
     if not handle or api.IsIconic(w.HWND(handle)):
         return None
     hwnd = w.HWND(handle)
@@ -157,7 +161,7 @@ def _display():
     return Display()
 
 
-def _linux(point):
+def _linux(point, handle=None):
     from Xlib import X, error
 
     display = _display()
@@ -168,7 +172,7 @@ def _linux(point):
         return value.value if value is not None and len(value.value) else None
 
     try:
-        active = prop(root, "_NET_ACTIVE_WINDOW")
+        active = [handle] if handle else prop(root, "_NET_ACTIVE_WINDOW")
         if active is None or not active[0]:
             return None
         win = display.create_resource_object("window", active[0])
@@ -210,3 +214,110 @@ def active_window(point: tuple[float, float] | None = None) -> Window | None:
     if sys.platform == "linux":
         return _linux(point)
     raise RuntimeError("不支持的桌面平台")
+
+
+def visible_windows():
+    """Enumerate user windows without changing focus or raising them."""
+    if sys.platform == "darwin":
+        import objc
+        import Quartz as q
+
+        with objc.autorelease_pool():
+            rows = q.CGWindowListCopyWindowInfo(
+                q.kCGWindowListOptionOnScreenOnly | q.kCGWindowListExcludeDesktopElements, 0
+            )
+            for row in rows or ():
+                window = _mac_window([row], int(row["kCGWindowOwnerPID"]), None)
+                if (
+                    window
+                    and window.pid != os.getpid()
+                    and window.width >= 64
+                    and window.height >= 48
+                ):
+                    yield window
+    elif sys.platform == "win32":
+        import ctypes as c
+        from ctypes import wintypes as w
+
+        api = c.windll.user32
+        windows = []
+
+        @c.WINFUNCTYPE(w.BOOL, w.HWND, w.LPARAM)
+        def visit(handle, _):
+            if api.IsWindowVisible(w.HWND(handle)):
+                win = _windows(None, handle)
+                if win and win.title and win.width >= 64 and win.height >= 48:
+                    windows.append(win)
+            return True
+
+        api.EnumWindows(visit, 0)
+        yield from windows
+    else:
+        from Xlib import X
+
+        display = _display()
+        root = display.screen().root
+        listing = root.get_full_property(
+            display.intern_atom("_NET_CLIENT_LIST_STACKING"), X.AnyPropertyType
+        )
+        if listing is not None:
+            for handle in reversed(listing.value):
+                win = _linux(None, int(handle))
+                if win and win.width >= 64 and win.height >= 48:
+                    yield win
+
+
+def button_title(x, y, pid):
+    """Read only short action labels, never field values, selected text or keyboard input."""
+    if sys.platform != "darwin":
+        return ""
+    import ApplicationServices as ax
+    import objc
+
+    def attribute(element, name):
+        err, value = ax.AXUIElementCopyAttributeValue(element, name, None)
+        return None if err else value
+
+    with objc.autorelease_pool():
+        system = ax.AXUIElementCreateSystemWide()
+        ax.AXUIElementSetMessagingTimeout(system, 0.08)
+        err, element = ax.AXUIElementCopyElementAtPosition(system, x, y, None)
+        if err or not element:
+            return ""
+        if pid and ax.AXUIElementGetPid(element, None) != (0, pid):
+            return ""
+        for _ in range(5):
+            ax.AXUIElementSetMessagingTimeout(element, 0.08)
+            role = attribute(element, "AXRole")
+            if role in (
+                "AXButton",
+                "AXMenuItem",
+                "AXMenuBarItem",
+                "AXCheckBox",
+                "AXRadioButton",
+                "AXPopUpButton",
+                "AXMenuButton",
+                "AXDisclosureTriangle",
+                "AXLink",
+                "AXTab",
+                "AXSwitch",
+            ):
+                for name in ("AXTitle", "AXDescription", "AXHelp"):
+                    label = attribute(element, name)
+                    if not isinstance(label, str):
+                        continue
+                    label = label.strip()
+                    if (
+                        0 < len(label) <= 48
+                        and label.isprintable()
+                        and "://" not in label
+                        and not label.lower().startswith(("mailto:", "tel:"))
+                    ):
+                        return f"点击「{label}」"
+                break
+            if role not in ("AXStaticText", "AXImage", "AXGroup"):
+                break
+            element = attribute(element, "AXParent")
+            if not element:
+                break
+    return ""

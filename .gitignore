@@ -16,3 +16,32 @@ guide-*/
 guide.html
 guide-zoom.html
 .clickdoc-*/
+.clickdoc/
+clickdoc-out-*/
+
+guide.pdf
+**/assets/step_*.jpg
+
+# Portable projects contain unredacted originals.
+*.clickdoc
+
+# Apple signing identities and notarization credentials
+*.p12
+*.pfx
+*.key
+*.p8
+*.pem
+*.mobileprovision
+*.cer
+*.keychain
+*.keychain-db
+
+# Local environment, install images and generated verification files
+.env
+.env.*
+*.dmg
+*.dmg.sha256
+*.app/
+*.provisionprofile
+*.notaryprofile
+*.pending/

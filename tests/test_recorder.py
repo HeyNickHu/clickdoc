@@ -62,8 +62,6 @@ def test_only_left_press_reaches_capture(monkeypatch, tmp_path):
     import sys
     from contextlib import nullcontext
 
-    import mss
-
     class Listener:
         def __init__(self, on_click):
             self.click = on_click
@@ -82,7 +80,7 @@ def test_only_left_press_reaches_capture(monkeypatch, tmp_path):
 
     mouse = SimpleNamespace(Listener=Listener, Button=SimpleNamespace(left="left"))
     monkeypatch.setitem(sys.modules, "pynput", SimpleNamespace(mouse=mouse))
-    monkeypatch.setattr(mss, "MSS", lambda: nullcontext("screen"))
+    monkeypatch.setattr(recorder, "open_screen", lambda region: nullcontext("screen"))
     monkeypatch.setattr(
         recorder, "_pause_requested", Mock(side_effect=[False, KeyboardInterrupt()])
     )
@@ -112,3 +110,26 @@ def test_mac_native_capture_restores_mss_flags(monkeypatch):
     with pytest.raises(OSError, match="capture failed"):
         screen_backend._grab(SimpleNamespace(grab=grab), {})
     assert options.IMAGE_OPTIONS == 19
+
+
+def test_ignore_recording_controls_in_same_window(tmp_path, monkeypatch):
+    target = Window(3, 1, "Browser", "Documentation", 0, 0, 100, 80)
+    controls = replace(target, title="clickdoc · test-key · 录制中")
+    monkeypatch.setattr(recorder, "active_window", lambda *args: controls)
+    session = recorder.Recorder(target, tmp_path, exclude_title="test-key")
+    screen = Mock()
+    session.sample(screen)
+    assert not session.capture(screen, 30, 40, 1)
+    screen.grab.assert_not_called()
+
+
+def test_system_png_loses_metadata_before_checkpoint():
+    import io
+
+    buf = io.BytesIO()
+    exif = Image.Exif()
+    exif[315] = "Example Author"
+    Image.new("RGB", (30, 20), "blue").save(buf, "PNG", exif=exif, icc_profile=b"profile")
+    frame = screen_backend._decode_png(buf.getvalue())
+    assert frame.info == {}
+    assert frame.getpixel((5, 5)) == (0, 0, 255)

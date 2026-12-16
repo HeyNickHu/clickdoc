@@ -1,0 +1,437 @@
+#paper #html {
+  padding: 0;
+  min-height: 100%;
+}
+#properties .heading {
+  padding-inline: 12px;
+  gap: 6px;
+}
+.propertyTabs {
+  display: flex;
+  padding: 3px;
+  border-radius: 9px;
+  background: var(--well);
+}
+.propertyTabs button {
+  font-size: 13px;
+  min-height: 30px;
+  padding: 4px 10px;
+  color: var(--muted);
+}
+.propertyTabs button[aria-pressed='true'] {
+  background: var(--surface);
+  color: var(--action);
+  box-shadow: 0 1px 3px #12362920;
+}
+@container (max-width: 263px) {
+  .propertyTabs button {
+    padding-inline: 6px;
+  }
+}
+#position {
+  font-size: 12px;
+  white-space: nowrap;
+}
+#design small,
+#fileList small,
+#formats small {
+  font-size: 12px;
+  color: var(--muted);
+  font-weight: 400;
+  line-height: 1.5;
+}
+#themes {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  margin: 12px 0;
+}
+#themes button {
+  display: grid;
+  justify-items: center;
+  grid-template-columns: 1fr;
+  border: 1px solid var(--line);
+  padding: 5px 5px 7px;
+  gap: 3px;
+  font-size: 12px;
+}
+#themes button[aria-pressed='true'] {
+  border-color: var(--action);
+}
+#themes i {
+  width: 100%;
+  text-align: left;
+  padding: 9px 6px 11px;
+  border-radius: 4px;
+  color: #18352d;
+  background: #fcfcf8;
+  font:
+    24px Georgia,
+    serif;
+  border-top: 3px solid #11614c;
+}
+#themes [data-template='professional'] i {
+  background: #e6effa;
+  color: #152c48;
+  border-color: #2058ad;
+  font: bold 22px sans-serif;
+}
+#themes [data-template='dark'] i {
+  background: #101a1d;
+  color: #edf6f4;
+  border-color: #68dcb9;
+  font: 20px monospace;
+}
+#design .accentRow {
+  gap: 10px;
+  border-bottom: 1px solid var(--line);
+  margin: 10px 0 18px;
+  padding: 4px 0 12px;
+}
+#design .accentRow label {
+  margin: 0 auto 0 0;
+}
+#design #accent {
+  width: 38px;
+  height: 29px;
+  padding: 2px;
+  cursor: pointer;
+  margin: 0;
+}
+#design .artFile {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  margin-bottom: 8px;
+}
+#design .artFile span {
+  margin-right: auto;
+  font-weight: 550;
+}
+#design .artFile button {
+  padding: 3px 6px;
+}
+.split {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+#design label,
+input[type='color'],
+#exportDialog label {
+  font-weight: 550;
+  font-size: 13px;
+}
+#design label input,
+#exportDialog label input:not([type='checkbox']) {
+  font-size: 14px;
+  font-weight: 400;
+  margin: 6px 0 15px;
+}
+#design label input {
+  padding: 8px;
+}
+#design .imageSettings {
+  margin: 18px 0;
+  border-top: 1px solid var(--line);
+  padding-top: 16px;
+}
+.imageSettings select,
+#noticeBox select {
+  display: block;
+  max-width: 100%;
+  width: 100%;
+  padding: 7px 4px;
+  margin: 6px 0;
+  border-radius: 6px;
+  border: 1px solid var(--edge);
+  color: var(--ink);
+  background: var(--surface);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 400;
+  cursor: pointer;
+}
+.imageSettings label {
+  min-width: 0;
+}
+.extras {
+  gap: 10px;
+  margin: -12px 0 12px;
+}
+.extras button {
+  font-size: 12px;
+  padding: 3px 1px;
+  min-height: 26px;
+}
+.extras:has(#addChapter[hidden]):has(#addNotice[hidden]) {
+  display: none;
+}
+#chapterBox .row,
+#noticeBox .row {
+  justify-content: space-between;
+}
+#chapterBox label {
+  margin: 0;
+}
+#chapterBox button,
+#noticeBox button {
+  padding: 3px;
+  color: var(--muted);
+}
+#noticeBox {
+  border-left: 3px solid #3672cf;
+  padding-left: 10px;
+  margin-bottom: 16px;
+}
+#noticeBox[data-type='warning'] {
+  border-color: #cf4145;
+}
+#noticeBox[data-type='note'] {
+  border-color: #b7750b;
+}
+#noticeBox[data-type='success'] {
+  border-color: #16815d;
+}
+#noticeBox select {
+  width: auto;
+  margin: 0 0 6px;
+  padding: 4px 6px;
+}
+#noticeBox textarea {
+  min-height: 60px;
+  margin-bottom: 0;
+  font-size: 13px;
+}
+.chapterBar {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  width: 100%;
+  padding: 8px 4px;
+  gap: 6px;
+  color: var(--action);
+  font-size: 13px;
+  font-weight: 650;
+  margin: 7px 0 4px;
+}
+.chapterBar svg {
+  width: 15px;
+  transform: rotate(180deg);
+}
+.chapterBar[aria-expanded='false'] svg {
+  transform: rotate(90deg);
+}
+.chapterBar span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#exportDialog,
+#exported {
+  width: min(500px, 94vw);
+}
+#formats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 7px;
+  margin: 22px 0;
+}
+#formats label {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 12px 9px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  cursor: pointer;
+}
+#formats label:has(:checked) {
+  border-color: var(--action);
+  background: var(--tint);
+  color: var(--action);
+}
+#formats small {
+  flex-basis: 100%;
+}
+#exportDialog input[type='checkbox'] {
+  width: 15px;
+  height: 15px;
+  margin: 0;
+  accent-color: var(--action);
+  display: inline;
+  vertical-align: middle;
+}
+#destLabel {
+  justify-content: space-between;
+  margin: 14px 0 6px;
+  min-height: 25px;
+}
+#editPath {
+  font-size: 13px;
+  min-height: 25px;
+  padding: 2px 4px;
+}
+#chooseFolder,
+#destination {
+  margin-bottom: 10px;
+}
+#chooseFolder {
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  gap: 11px;
+  color: var(--action);
+}
+#chooseFolder:hover:enabled {
+  background: var(--tint);
+  border-color: var(--action);
+}
+#chooseFolder svg {
+  width: 22px;
+  height: 22px;
+}
+#chooseFolder span:first-of-type {
+  flex: 1;
+  min-width: 0;
+  text-align: left;
+  color: var(--ink);
+}
+#chooseFolder strong,
+#chooseFolder small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#chooseFolder small {
+  direction: rtl;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 400;
+}
+#chooseFolder span:last-child {
+  font-size: 13px;
+}
+#folderError {
+  color: var(--red);
+  margin: 8px 0;
+  font-size: 13px;
+}
+#revealLabel {
+  display: block;
+  margin-top: 16px;
+}
+#exportHint {
+  margin: 0;
+  font-size: 13px;
+}
+#exported .buttons,
+#exportDialog .buttons {
+  flex-wrap: wrap;
+}
+#fileList .row {
+  padding: 5px 0;
+  gap: 14px;
+  border-top: 1px solid var(--line);
+}
+#fileList small {
+  margin-left: auto;
+}
+#exportProgress progress {
+  accent-color: var(--action);
+  width: 100%;
+}
+#exported p {
+  font-size: 13px;
+  line-height: 1.5;
+}
+@media (max-width: 800px) {
+  .chapterBar {
+    flex: 0 0 88px;
+    white-space: normal;
+    margin: 0;
+    align-self: center;
+  }
+  .chapterBar span {
+    overflow-wrap: anywhere;
+  }
+}
+@media (max-width: 450px) {
+  #exportDialog,
+  #exported {
+    padding: 16px;
+  }
+  #formats label {
+    padding: 9px 5px;
+    font-size: 12px;
+    gap: 4px;
+  }
+  #formats small {
+    font-size: 11px;
+  }
+}
+#checks {
+  font-size: 13px;
+  margin: 12px 0;
+  color: var(--action);
+}
+#checks summary {
+  cursor: pointer;
+}
+#checks.blocked summary {
+  color: var(--red);
+}
+#checks div {
+  max-height: 132px;
+  overflow: auto;
+  margin-top: 6px;
+}
+#checks button {
+  display: block;
+  text-align: left;
+  white-space: normal;
+  font-size: 13px;
+}
+#design h3 {
+  margin: 12px 0;
+}
+#design [data-doc='align'] {
+  width: 100%;
+  margin: 6px 0 12px;
+  padding: 7px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--surface);
+}
+#design #coverColor {
+  width: 35px;
+  height: 34px;
+  padding: 2px;
+  margin: 6px 0 12px;
+}
+#resetCover {
+  font-size: 12px;
+  padding: 2px 4px;
+}
+.exportPaths {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 10px 16px;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  padding: 14px;
+  border-radius: 9px;
+  font-size: 13px;
+  align-items: baseline;
+}
+.exportPaths strong {
+  overflow-wrap: anywhere;
+  font-weight: 500;
+}
+.exportPaths small {
+  color: var(--muted);
+}
+#replaceExport .buttons {
+  flex-wrap: wrap;
+}

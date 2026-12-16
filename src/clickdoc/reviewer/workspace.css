@@ -1,0 +1,262 @@
+#contextMenu {
+  position: fixed;
+  z-index: 1000;
+  display: grid;
+  width: max-content;
+  padding: 4px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  box-shadow: 0 8px 28px #14382d25;
+  max-height: calc(100dvh - 12px);
+  overflow: auto;
+}
+#contextMenu button {
+  min-height: 30px;
+  justify-content: flex-start;
+  font-size: 13px;
+  gap: 7px;
+  padding: 4px 9px;
+}
+#contextMenu button:focus-visible {
+  outline: none;
+  background: var(--tint);
+}
+#contextMenu svg,
+#layers .mark button:not(.locate) svg {
+  width: 16px;
+  height: 16px;
+}
+#layers {
+  display: flex;
+  flex-direction: column;
+}
+#marks {
+  display: contents;
+}
+#layers .mark.multi {
+  background: var(--tint);
+  box-shadow: inset 3px 0 var(--action);
+}
+#layers .mark.mutedLayer .locate span {
+  text-decoration: line-through;
+}
+#layers .mark {
+  gap: 0;
+}
+#layers .mark button {
+  padding-inline: 4px;
+}
+#layers .mark button:not(.locate) {
+  min-height: 28px;
+  min-width: 25px;
+  flex: none;
+}
+#layers .mark button:not(:last-child):hover:enabled {
+  color: var(--action);
+}
+#layers .layerLock.locked,
+#layers .mutedLayer .layerEye {
+  color: var(--action);
+  background: var(--tint);
+}
+#layers .locate {
+  gap: 6px;
+}
+#multiDelete {
+  font-size: 12px;
+  padding: 3px;
+}
+#maskDialog label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+  padding: 8px;
+}
+#maskDialog input {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--action);
+  flex: none;
+  margin: 0;
+}
+#maskTargets {
+  margin-top: 6px;
+  max-height: min(38vh, 320px);
+  overflow: auto;
+  border-block: 1px solid var(--line);
+  padding-block: 6px;
+}
+#maskTargets label:hover {
+  background: var(--tint);
+  border-radius: 7px;
+}
+#maskTargets span {
+  flex: 1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#maskTargets small {
+  color: var(--muted);
+}
+#maskDialog [role='alert'] {
+  color: var(--red);
+}
+#picture {
+  isolation: isolate;
+}
+#artwork > svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  stroke: none;
+}
+#overlay {
+  z-index: 110;
+}
+#picture #labelText {
+  z-index: 111;
+}
+#selection {
+  z-index: 112;
+}
+.divider,
+.fold {
+  display: none;
+}
+@media (min-width: 801px) {
+  #workspace:not(.expanded) {
+    position: relative;
+    grid-template-columns: var(--railWidth, var(--rail)) minmax(0, 1fr) var(
+        --propertiesWidth,
+        var(--side)
+      );
+  }
+  #workspace:not(.expanded) #rail {
+    grid-column: 1;
+    grid-row: 1;
+  }
+  #workspace:not(.expanded) :is(#studio, #proof, #note) {
+    grid-column: 2;
+    grid-row: 1;
+    min-width: 0;
+  }
+  #workspace:not(.expanded) #properties {
+    grid-column: 3;
+    grid-row: 1;
+  }
+  #workspace.railClosed #rail,
+  #workspace.propertiesClosed #properties {
+    display: none;
+  }
+  #workspace:not(.expanded) :is(.divider, .fold) {
+    display: grid;
+    place-items: center;
+    position: absolute;
+    z-index: 5;
+  }
+  #workspace:has(#properties[hidden]) :is(.fold, .divider).right {
+    display: none;
+  }
+  .divider {
+    top: 0;
+    bottom: 0;
+    width: 8px;
+    cursor: col-resize;
+    touch-action: none;
+  }
+  .divider:hover,
+  .divider:active,
+  .divider:focus-visible {
+    background: var(--focus-ring);
+    outline: none;
+  }
+  .divider.left {
+    left: calc(var(--railWidth) - 4px);
+  }
+  .divider.right {
+    right: calc(var(--propertiesWidth) - 4px);
+  }
+  .fold {
+    top: 48%;
+    width: 36px;
+    min-height: 20px;
+    height: 20px;
+    padding: 0;
+    border-radius: 6px;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    color: var(--muted);
+    box-shadow: 0 1px 5px #14382d14;
+  }
+  .fold:hover:enabled {
+    color: var(--action);
+    background: var(--tint);
+  }
+  .fold.left {
+    left: calc(var(--railWidth) - 7px);
+  }
+  .fold.right {
+    right: calc(var(--propertiesWidth) - 7px);
+  }
+  #studio {
+    container-type: inline-size;
+  }
+  #tools {
+    overflow-x: auto;
+    justify-content: safe center;
+  }
+}
+@container (max-width:660px) {
+  #tools button {
+    flex-direction: column;
+    gap: 1px;
+    font-size: 12px;
+    padding-inline: 5px;
+  }
+  #tools {
+    gap: 1px;
+  }
+  #tools .sep {
+    margin: 0 2px;
+  }
+  .canvasFoot {
+    height: 64px;
+    flex-direction: column;
+    justify-content: center;
+  }
+}
+
+.subhead {
+  flex-wrap: wrap;
+  column-gap: 6px;
+}
+.subhead h3 {
+  white-space: nowrap;
+}
+#layers .mark {
+  min-width: 0;
+}
+#ringSize {
+  min-width: 0;
+}
+#properties {
+  container-type: inline-size;
+}
+@container (max-width:320px) {
+  #layers .locate {
+    gap: 5px;
+  }
+}
+@container (max-width:275px) {
+  #layers .mark button:not(.locate) {
+    min-width: 24px;
+  }
+  #layers .mark svg {
+    width: 15px;
+  }
+}

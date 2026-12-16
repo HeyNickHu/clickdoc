@@ -1,6 +1,7 @@
 import sys
 from types import SimpleNamespace
 
+import pytest
 from PIL import Image
 from typer.testing import CliRunner
 
@@ -9,7 +10,8 @@ from clickdoc.recorder import Capture
 from clickdoc.window import Window
 
 
-def test_no_review_and_cleanup(monkeypatch, tmp_path):
+@pytest.mark.parametrize("temporary", [True, False])
+def test_no_review_and_cleanup(monkeypatch, tmp_path, temporary):
     target = Window(9, 1, "App", "Demo", 0, 0, 250, 150)
     monkeypatch.setattr(cli, "prepare_desktop", lambda: None)
     monkeypatch.setattr(cli, "active_window", lambda: target)
@@ -24,12 +26,24 @@ def test_no_review_and_cleanup(monkeypatch, tmp_path):
 
     monkeypatch.setattr(cli.Recorder, "run", run)
     result = CliRunner().invoke(
-        cli.app, ["record", "--no-review", "-o", str(tmp_path), "-t", "演示", "-d", "0.25"]
+        cli.app,
+        [
+            "record",
+            *(["--temporary"] if temporary else []),
+            "--no-review",
+            "-o",
+            str(tmp_path),
+            "-t",
+            "演示",
+            "-d",
+            "0.25",
+        ],
     )
     assert result.exit_code == 0, result.output
     assert (tmp_path / "README.md").read_text(encoding="utf-8").startswith("# 演示")
     assert sorted(p.name for p in tmp_path.iterdir()) == ["README.md", "assets", "guide.html"]
     assert [p.name for p in tmp_path.rglob("*.png")] == ["step_01.png"]
+    assert len(cli.Library().summaries()) == (0 if temporary else 1)
 
 
 def test_invalid_debounce():

@@ -2,22 +2,25 @@
 
 import io
 import json
-import math
 import re
 import secrets
 import threading
 import webbrowser
 from collections.abc import Callable
-from dataclasses import replace
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from socketserver import TCPServer
 
 from PIL import Image
 
 from ..annotator import COLORS, LIGHT
-from ..editing import MARK_KINDS, STROKES, parse_edits
-from ..exporter import Step, export_guide, preview_documents
+from ..document import _parse, _step, _validate_draft, step_limit
+from ..editing import MARK_KINDS, STROKES
+from ..exporter import export_guide, preview_documents
+from ..preflight import inspect_steps
+from ..publication import Publication
 from ..recorder import Capture, View
+from .delivery import Delivery
 
 # In editable installations the files on disk can change during recording.
 # Pin the assets when the renderer is imported so a running process can never
@@ -26,97 +29,54 @@ _ASSETS = {
     route: (Path(__file__).with_name(name).read_bytes(), mime + "; charset=utf-8")
     for route, name, mime in (
         ("", "index.html", "text/html"),
+        ("appearance.js", "appearance.js", "text/javascript"),
+        ("appearance.css", "appearance.css", "text/css"),
+        ("library.css", "library.css", "text/css"),
         ("editor.css", "editor.css", "text/css"),
+        ("projects.css", "projects.css", "text/css"),
+        ("recording.js", "recording.js", "text/javascript"),
+        ("projects.js", "projects.js", "text/javascript"),
+        ("workspace.js", "workspace.js", "text/javascript"),
+        ("workspace.css", "workspace.css", "text/css"),
+        ("guide.js", "guide.js", "text/javascript"),
+        ("publishing.js", "publishing.js", "text/javascript"),
+        ("publishing.css", "publishing.css", "text/css"),
         ("editor.js", "editor.js", "text/javascript"),
     )
 }
 
 
-def _field(obj, key):
-    if not isinstance(obj, dict) or not isinstance(obj.get(key), str):
-        raise TypeError("缺少文本字段")
-    value = obj[key]
-    value.encode("utf-8")
-    return value
+class LocalServer(ThreadingHTTPServer):
+    """Only bind to loopback. Avoid HTTPServer's blocking reverse DNS lookup."""
+
+    def server_bind(self):
+        TCPServer.server_bind(self)
+        self.server_name, self.server_port = self.server_address
+
+    def __init__(self, handler):
+        super().__init__(("127.0.0.1", 0), handler)
+        self.host = f"127.0.0.1:{self.server_port}"
+        self.url = f"http://{self.host}{self.prefix}"
 
 
-def _step(item, captures: list[Capture]) -> Step:
-    idx = item.get("id") if isinstance(item, dict) else None
-    if type(idx) is not int or not 0 <= idx < len(captures):
-        raise ValueError("步骤无效")
-    capture = captures[idx]
-    with Image.open(capture.raw) as image:
-        width, height = image.size
-    edits = parse_edits(item.get("edits", {}), (width, height))
-    point = item.get("point", [capture.x, capture.y])
-    if (
-        not isinstance(point, list)
-        or len(point) != 2
-        or not all(type(v) in (int, float) and math.isfinite(v) for v in point)
-    ):
-        raise ValueError("点击位置无效")
-    x, y = point
-    left, top, right, bottom = edits.crop or (0, 0, width, height)
-    if not (left <= x < right and top <= y < bottom):
-        raise ValueError("点击位置超出裁剪范围")
-    window = _field(item, "window") if "window" in item else capture.window_name
-    return Step(
-        replace(capture, edits=edits, x=x, y=y, window_name=window),
-        _field(item, "title"),
-        _field(item, "description"),
-        View(item.get("view", "full")),
-    )
+class BodySizeError(ValueError):
+    """The posted data cannot fit in a single editor request."""
 
 
-def _parse(data: dict, captures: list[Capture]) -> tuple[str, list[Step]]:
-    title = _field(data, "title")
-    if not isinstance(data.get("steps"), list) or not 1 <= len(data["steps"]) <= len(captures):
-        raise ValueError("步骤数量无效")
-    steps = []
-    seen = set()
-    for item in data["steps"]:
-        step = _step(item, captures)
-        if item["id"] in seen:
-            raise ValueError("重复步骤")
-        seen.add(item["id"])
-        steps.append(step)
-    return title, steps
-
-
-def _validate_draft(data: dict, captures: list[Capture]):
-    """A restored document also needs editor fields omitted by older export clients."""
-    doc = data.get("doc")
-    _parse(doc, captures)
-    revision = data.get("revision")
-    active = data.get("active")
-    if type(revision) is not int or not 1 <= revision < 2**53:
-        raise ValueError("草稿版本无效")
-    if type(active) is not int or not any(s["id"] == active for s in doc["steps"]):
-        raise ValueError("当前步骤无效")
-    for step in doc["steps"]:
-        if not {"window", "view", "point", "edits"} <= step.keys():
-            raise ValueError("草稿字段不完整")
-        if not {"marks", "ring"} <= step["edits"].keys():
-            raise ValueError("编辑数据不完整")
-        seen = set()
-        for mark in step["edits"]["marks"]:
-            number = mark.get("listNo")
-            if type(number) is not int or not 1 <= number <= 10**9:
-                raise ValueError("标注编号无效")
-            key = mark["kind"], number
-            if key in seen:
-                raise ValueError("标注编号重复")
-            seen.add(key)
-
-
-class ReviewServer(ThreadingHTTPServer):
+class ReviewServer(LocalServer):
     daemon_threads = False
+
+    def server_close(self):
+        self.delivery.close()
+        super().server_close()
 
     def __init__(
         self, output: Path, title: str, captures: list[Capture], view: View = View.FULL
     ):
+        self.delivery = Delivery()
         self.view = view
-        self.output = output
+        self.output = output.resolve()
+        self.selected_folder = None
         self.title = title
         self.captures = captures
         self.prefix = f"/{secrets.token_urlsafe(24)}/"
@@ -124,9 +84,7 @@ class ReviewServer(ThreadingHTTPServer):
         self.preview_slots = threading.Semaphore(2)
         self.exported = False
         self.draft: dict | None = None
-        super().__init__(("127.0.0.1", 0), Handler)
-        self.host = f"127.0.0.1:{self.server_port}"
-        self.url = f"http://{self.host}{self.prefix}"
+        super().__init__(Handler)
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -168,7 +126,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.path[len(self.server.prefix) :]
         return None
 
-    def _png(self, capture, number, mode):
+    def _png(self, capture, number, mode, settings=None):
         with self.server.preview_slots:
             boxes = {} if mode == "editor" else None
             image = capture.render(
@@ -177,15 +135,38 @@ class Handler(BaseHTTPRequestHandler):
             if mode in ("thumb", "preview"):
                 size = (360, 220) if mode == "thumb" else (1440, 1200)
                 image.thumbnail(size, Image.Resampling.LANCZOS)
+            if settings and mode in ("full", "focus"):
+                return self._send(
+                    settings.encode(image),
+                    "image/png" if settings.quality == 100 else "image/jpeg",
+                )
             buf = io.BytesIO()
             image.save(buf, format="PNG", compress_level=1)
         self._send(buf.getvalue(), "image/png", label_boxes=boxes)
 
+    def _document(self, data, title, steps, settings):
+        mode = data.get("previewFormat", "html")
+        if mode == "pdf":
+            with self.server.preview_slots:
+                return self._json(self.server.delivery.pdf(title, steps, settings))
+        return self._json(preview_documents(title, steps, settings, mode=mode))
+
+    def _pdf_page(self, route):
+        match = re.fullmatch(r"pdf[.]([a-f0-9]{32})[.]([1-9][0-9]{0,6})", route)
+        if match:
+            page = self.server.delivery.page(match[1], int(match[2]))
+            if page:
+                return self._send(page, "image/png")
+        return self.send_error(404)
+
     def do_GET(self):
         route = self._route()
+        if route and route.startswith("pdf."):
+            return self._pdf_page(route)
         if route in _ASSETS:
             return self._send(*_ASSETS[route])
         if route == "data":
+            self.server.delivery.prepare()
             geometry = []
             for capture in self.server.captures:
                 with Image.open(capture.raw) as im:
@@ -200,12 +181,14 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(
                 {
                     "title": self.server.title,
+                    "output": str(self.server.output),
                     "view": self.server.view.value,
                     "markKinds": MARK_KINDS,
                     "palette": COLORS,
                     "lightColors": LIGHT,
                     "strokes": STROKES,
                     "draft": self.server.draft,
+                    "suggestions": [c.suggestion for c in self.server.captures],
                     "windows": [c.window_name for c in self.server.captures],
                     "geometry": geometry,
                 }
@@ -220,10 +203,42 @@ class Handler(BaseHTTPRequestHandler):
                 )
         self.send_error(404)
 
+    def _body(self, limit=8 * 1024 * 1024):
+        size = int(self.headers.get("Content-Length", "0"))
+        if not 0 < size <= limit:
+            raise BodySizeError(f"请求为空或超过 {limit // 1024**2} MiB")
+        return self.rfile.read(size)
+
+    def _render(self, data, captures):
+        number, mode = data.get("number"), data.get("mode")
+        if (
+            type(number) is not int
+            or not 1 <= number <= step_limit(captures)
+            or mode not in ("thumb", "editor", "full", "focus")
+        ):
+            raise ValueError("预览参数无效")
+        step = _step(data.get("step"), captures)
+        if not step.capture:
+            raise ValueError("纯文字步骤没有图片")
+        return self._png(
+            step.capture,
+            number,
+            mode,
+            Publication.parse(data["imageOptions"]) if "imageOptions" in data else None,
+        )
+
     def do_POST(self):
         server = self.server
         route = self._route()
-        if route not in ("export", "render", "document", "draft"):
+        if route not in (
+            "export",
+            "render",
+            "document",
+            "draft",
+            "progress",
+            "folder",
+            "check",
+        ):
             return self.send_error(404)
         if (
             self.headers.get("Origin") not in (None, f"http://{server.host}")
@@ -231,12 +246,22 @@ class Handler(BaseHTTPRequestHandler):
         ):
             return self.send_error(403)
         try:
-            size = int(self.headers.get("Content-Length", "0"))
-            if not 0 < size <= 8 * 1024 * 1024:
-                return self._json({"error": "请求为空或超过 8 MiB"}, 413)
-            data = json.loads(self.rfile.read(size))
+            data = json.loads(self._body())
             if not isinstance(data, dict):
                 raise TypeError("格式无效")
+            if route == "progress":
+                return self._json(server.delivery.status(data.get("job")))
+            if route == "check":
+                server.delivery.prepare()
+                return self._json(inspect_steps(data, server.captures))
+            if route == "folder":
+                try:
+                    folder = server.delivery.pick(server.selected_folder or server.output)
+                except (OSError, ValueError) as exc:
+                    return self._json({"error": str(exc)}, 400)
+                if folder:
+                    server.selected_folder = folder
+                return self._json({"output": str(folder) if folder else None})
             if route == "draft":
                 _validate_draft(data, server.captures)
                 with server.lock:
@@ -248,18 +273,13 @@ class Handler(BaseHTTPRequestHandler):
                     server.draft = data
                 return self._json({"revision": data["revision"]})
             if route == "render":
-                number, mode = data.get("number"), data.get("mode")
-                if (
-                    type(number) is not int
-                    or not 1 <= number <= len(server.captures)
-                    or mode not in ("thumb", "editor", "full", "focus")
-                ):
-                    raise ValueError("预览参数无效")
-                step = _step(data.get("step"), server.captures)
-                return self._png(step.capture, number, mode)
+                return self._render(data, server.captures)
             title, steps = _parse(data, server.captures)
+            settings = Publication.parse(data.get("publication", {}))
             if route == "document":
-                return self._json(preview_documents(title, steps))
+                return self._document(data, title, steps, settings)
+        except BodySizeError as exc:
+            return self._json({"error": str(exc)}, 413)
         except (ValueError, TypeError, RecursionError, OverflowError):
             return self._json({"error": "请检查步骤、标注和裁剪范围"}, 400)
         except OSError as exc:
@@ -268,14 +288,28 @@ class Handler(BaseHTTPRequestHandler):
         with server.lock:
             if server.exported:
                 return self._json({"error": "已导出"}, 409)
+            # Temporary sessions only write to the CLI target or a native selection.
+            dest = server.output
+            if data.get("output", str(dest)) != str(dest):
+                dest = server.selected_folder
+                if not dest or data["output"] != str(dest) or dest.resolve() != dest:
+                    return self._json({"error": "请重新选择导出文件夹"}, 400)
             try:
-                export_guide(server.output, title, steps)
+                progress = server.delivery.begin(data.get("job", ""))
+                export_guide(dest, title, steps, settings, progress=progress)
             except (OSError, ValueError) as exc:
                 return self._json({"error": str(exc)}, 500)
+            server.output = dest
             server.exported = True
             server.draft = None
         try:
-            self._json({"output": str(server.output)})
+            result = server.delivery.result(server.output, settings.formats)
+            if data.get("reveal") is True:
+                try:
+                    server.delivery.launch(result["files"][0]["key"], "reveal")
+                except (ValueError, OSError) as exc:
+                    result["warning"] = str(exc)
+            self._json(result)
         finally:
             server.shutdown()
 
@@ -297,3 +331,4 @@ def review(
         except webbrowser.Error:
             pass
         server.serve_forever(poll_interval=0.15)
+        return server.output

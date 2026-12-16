@@ -1,14 +1,7 @@
 :root {
-  --ink: #182e29;
-  --muted: #63726e;
-  --green: #115843;
-  --tint: #e1f2ea;
-  --line: #dbe3df;
-  --red: #b92932;
-  --paper: #fbfcfa;
   --rail: clamp(210px, 18vw, 295px);
   --side: clamp(265px, 22vw, 360px);
-  --head: 70px;
+  --head: 62px;
 }
 * {
   box-sizing: border-box;
@@ -16,7 +9,7 @@
 body {
   margin: 0;
   color: var(--ink);
-  background: white;
+  background: var(--surface);
   font:
     14px/1.5 'Helvetica Neue',
     'PingFang SC',
@@ -61,12 +54,12 @@ button:disabled {
   cursor: default;
 }
 button:hover:enabled {
-  background: #edf2ef;
+  background: var(--hover);
 }
 button:focus-visible,
 input:focus-visible,
 textarea:focus-visible {
-  outline: 2px solid #178363;
+  outline: 2px solid var(--action);
   outline-offset: 1px;
 }
 i,
@@ -115,22 +108,36 @@ header {
   height: 34px;
 }
 .guide {
-  min-width: 0;
   position: relative;
+  min-width: 0;
   margin-right: auto;
-  width: min(34vw, 500px);
+  max-width: min(34vw, 500px);
+  --title-inset: 12px;
+  --title-size: 18px;
 }
 .guide i {
-  position: absolute;
-  right: 11px;
+  display: flex;
+  flex: 0 1 auto;
+  min-width: 0;
+  padding: 5px 10px 5px var(--title-inset);
+  align-items: center;
+  gap: 8px;
   pointer-events: none;
   color: var(--muted);
 }
+/* Size the label from the same glyphs as the input, including spaces and CJK. */
+.guide i::before {
+  content: attr(data-title);
+  visibility: hidden;
+  white-space: pre;
+  overflow: hidden;
+  font-style: normal;
+}
 input,
 textarea {
-  background: white;
+  background: var(--surface);
   border-radius: 7px;
-  border: 1px solid #d2ddd8;
+  border: 1px solid var(--edge);
   padding: 9px 11px;
   display: block;
   width: 100%;
@@ -138,23 +145,35 @@ textarea {
 }
 input:hover,
 textarea:hover {
-  border-color: #97afa6;
+  border-color: var(--strong-edge);
 }
 textarea {
   resize: vertical;
   min-height: 76px;
 }
+#title,
+.guide i::before {
+  font-size: var(--title-size);
+  font-weight: 600;
+}
 #title {
+  position: absolute;
+  inset: 0;
+  height: 100%;
   background: transparent;
   border-color: transparent;
-  font-size: 18px;
-  font-weight: 600;
-  padding-right: 36px;
+  padding: 0 29px 0 calc(var(--title-inset) - 1px);
   text-overflow: ellipsis;
 }
-#title:hover,
-#title:focus {
+#title:hover {
   border-color: var(--line);
+}
+#title:focus {
+  outline: none;
+  border-color: var(--action);
+}
+.guide:focus-within i {
+  color: var(--action);
 }
 .actions {
   gap: 5px;
@@ -176,20 +195,20 @@ textarea {
   margin-right: 5px;
 }
 .primary {
-  background: var(--green);
+  background: var(--blue);
   color: #fff;
 }
 .primary:hover:enabled {
-  background: #073d2d;
+  background: var(--blue-hover);
 }
 .danger {
   color: var(--red);
 }
 .danger:hover:enabled {
-  background: #fceeed;
+  background: var(--danger-tint);
 }
 .link {
-  color: var(--green);
+  color: var(--action);
   font-size: 13px;
 }
 main {
@@ -205,6 +224,15 @@ aside,
   flex-direction: column;
   min-height: 0;
   min-width: 0;
+}
+#emptySteps {
+  grid-column: 2 / -1;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 16px;
+  min-height: 240px;
+  background: var(--paper);
 }
 #rail {
   border-right: 1px solid var(--line);
@@ -225,26 +253,16 @@ nav {
   height: 60px;
   flex-shrink: 0;
 }
-#count {
-  font:
-    600 12px ui-monospace,
-    monospace;
-  background: #e6ebe8;
-  color: #465954;
-  display: inline-block;
-  padding: 3px 7px;
-  border-radius: 6px;
-  margin-left: 4px;
-  vertical-align: 2px;
+#rail #count {
+  font: inherit;
+  font-variant-numeric: tabular-nums;
 }
 #position,
-#dimensions,
 .foot {
   color: var(--muted);
   font-size: 13px;
 }
 #position,
-#dimensions,
 #percent {
   font:
     13px ui-monospace,
@@ -277,14 +295,14 @@ nav {
   visibility: hidden;
 }
 .item:focus-visible {
-  outline: 2px solid var(--green);
+  outline: 2px solid var(--action);
 }
 .item:hover {
-  background: #f0f4f1;
+  background: var(--hover);
 }
 .item.active {
-  background: #e7f3ec;
-  border-color: #47856f;
+  background: var(--tint);
+  border-color: var(--action);
 }
 .item .ordinal {
   font:
@@ -296,7 +314,7 @@ nav {
   color: var(--muted);
 }
 .active .ordinal {
-  color: var(--green);
+  color: var(--action);
 }
 .item .thumb {
   display: block;
@@ -312,8 +330,8 @@ nav {
   position: relative;
   aspect-ratio: 1.82;
   overflow: hidden;
-  background: #eef1ef;
-  border: 1px solid #d7dedb;
+  background: var(--well);
+  border: 1px solid var(--line);
   border-radius: 5px;
   margin-bottom: 6px;
   pointer-events: none;
@@ -333,12 +351,44 @@ nav {
 }
 .grip {
   cursor: grab;
-  color: #70837c;
+  color: var(--muted);
   padding: 0;
   touch-action: none;
 }
+.removeStep {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 24px;
+  min-height: 24px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  background: var(--surface);
+  color: var(--muted);
+  box-shadow: 0 1px 4px #182e2914;
+  opacity: 0;
+  pointer-events: none;
+}
+.removeStep svg {
+  width: 15px;
+  height: 15px;
+}
+.item:hover .removeStep,
+.removeStep:focus-visible {
+  opacity: 1;
+  pointer-events: auto;
+}
+.removeStep:hover:enabled {
+  color: var(--red);
+  background: var(--danger-tint);
+  border-color: var(--red);
+}
+.dragging .removeStep {
+  display: none;
+}
 .item input {
-  accent-color: var(--green);
+  accent-color: var(--action);
   width: 16px;
   height: 16px;
   margin: 0;
@@ -351,7 +401,7 @@ nav {
   left: 0;
   right: 0;
   height: 3px;
-  background: var(--green);
+  background: var(--blue);
   border-radius: 3px;
 }
 .item.before:before {
@@ -385,16 +435,14 @@ nav button {
 button[aria-pressed='true'],
 button[aria-pressed='true']:hover {
   background: var(--tint);
-  color: var(--green);
+  color: var(--action);
   font-weight: 600;
 }
 #stage {
   position: relative;
   min-height: 0;
   flex: 1;
-  background-color: #eef2ef;
-  background-image: radial-gradient(#ced8d2 0.85px, transparent 0.85px);
-  background-size: 17px 17px;
+  background-color: var(--desk);
 }
 #surface {
   overflow: auto;
@@ -448,7 +496,7 @@ button[aria-pressed='true']:hover {
   position: absolute;
   left: 50%;
   transform: translateX(-50%);
-  background: white;
+  background: var(--surface);
   border-radius: 9px;
   box-shadow: 0 3px 20px #10231b22;
   max-width: 93%;
@@ -474,7 +522,7 @@ button[aria-pressed='true']:hover {
   position: fixed;
   bottom: 66px;
   pointer-events: none;
-  background: #142f26;
+  background: #292a30;
   color: white;
   z-index: 3;
   overflow-wrap: anywhere;
@@ -516,7 +564,7 @@ fieldset {
   min-width: 0;
 }
 .switch {
-  background: #edf1ef;
+  background: var(--well);
   border-radius: 8px;
   padding: 3px;
   gap: 3px;
@@ -527,9 +575,14 @@ fieldset {
   padding: 5px;
   min-height: 31px;
 }
-.switch button[aria-pressed='true'] {
-  background: white;
-  box-shadow: 0 1px 4px #223a3220;
+fieldset .switch button[aria-pressed='true'] {
+  color: white;
+  background: var(--blue);
+  box-shadow: 0 1px 3px #17352924;
+}
+.switch button:last-child {
+  flex-grow: 1.5;
+  white-space: nowrap;
 }
 .subhead {
   justify-content: space-between;
@@ -548,7 +601,7 @@ fieldset {
 }
 .mark.highlighted {
   background: var(--tint);
-  color: var(--green);
+  color: var(--action);
 }
 .mark span {
   white-space: nowrap;
@@ -572,58 +625,46 @@ fieldset {
 }
 .mark .locate:hover:enabled {
   background: transparent;
-  color: var(--green);
-}
-.locate small {
-  color: var(--muted);
-  font-size: 12px;
-  position: relative;
-}
-.locate small:not(.outside) {
-  padding-left: 28px;
-}
-.locate small:not(.outside)::before,
-.locate small:not(.outside)::after {
-  content: '';
-  position: absolute;
-  width: 20px;
-  height: 14px;
-  top: 2px;
-  left: 0;
-  border-radius: 3px;
-}
-.locate small:not(.outside)::before {
-  box-shadow: inset 0 0 0 1px #a3b7af;
-}
-.locate small:not(.outside)::after {
-  background: radial-gradient(circle, var(--green) 2px, transparent 2.5px) var(--x) var(--y) / 7px 7px
-    no-repeat;
+  color: var(--action);
 }
 .mark .dot {
   color: #ed2436;
 }
-#dimensions {
-  margin: 14px 0 4px;
-  font-size: 12px;
-}
 #paper {
-  background: #e9eeeb;
+  background: var(--desk);
   padding: 20px;
 }
-#html,
-#markdown {
+#html {
   background: #fafaf8;
   box-shadow: 0 2px 10px #1c3c300c;
   padding: 20px;
   display: block;
 }
-#markdown {
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
+#pdfPages {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: center;
+  gap: 18px;
+  color: var(--muted);
+}
+#pdfPages figure {
+  width: min(100%, 850px);
   margin: 0;
-  font:
-    14px/1.8 ui-monospace,
-    monospace;
+  min-width: 0;
+}
+#pdfPages img {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 210/297;
+  background: white;
+  box-shadow: 0 2px 9px #14352822;
+}
+#pdfPages figcaption {
+  margin-top: 8px;
+  text-align: center;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
 }
 #overlay[data-mode='text'] {
   cursor: text;
@@ -641,7 +682,7 @@ fieldset {
   position: absolute;
   z-index: 1;
   border-radius: 4px;
-  outline: 1px solid #168467;
+  outline: 1px solid #007aff;
   box-shadow: 0 0 0 2px #fff9;
   pointer-events: none;
 }
@@ -652,7 +693,7 @@ fieldset {
   bottom: calc(100% + 4px);
   padding: 2px 6px;
   border-radius: 4px;
-  background: var(--green);
+  background: var(--blue);
   color: white;
   font-size: 12px;
   white-space: nowrap;
@@ -673,8 +714,8 @@ fieldset {
   height: 21px;
   border-radius: 50%;
   background: white;
-  border: 1px solid #c0d2cc;
-  color: #25453e;
+  border: 1px solid #c8cbd2;
+  color: #262932;
   box-shadow: 0 1px 5px #143c3338;
 }
 #removeMark svg {
@@ -693,7 +734,7 @@ fieldset {
   height: 14px;
   border-radius: 4px;
   border: 2px solid white;
-  background: #08765a;
+  background: #007aff;
   cursor: nwse-resize;
   touch-action: none;
 }
@@ -716,7 +757,7 @@ fieldset {
 }
 #ringSize {
   flex: 1;
-  accent-color: var(--green);
+  accent-color: var(--action);
   cursor: pointer;
 }
 #ringValue {
@@ -757,7 +798,7 @@ fieldset {
   user-select: text;
 }
 #labelText::placeholder {
-  color: #46635c;
+  color: #586575;
 }
 #done {
   margin: 12vh auto;
@@ -768,7 +809,7 @@ fieldset {
 }
 #done svg {
   margin: auto;
-  color: var(--green);
+  color: var(--action);
   width: 56px;
   height: 56px;
 }
@@ -849,12 +890,9 @@ fieldset {
     height: 27px;
   }
   .guide {
-    flex: 1;
-    min-width: 120px;
-  }
-  #title {
-    font-size: 16px;
-    padding: 7px;
+    max-width: calc(100% - 170px);
+    --title-inset: 8px;
+    --title-size: 16px;
   }
   .actions {
     width: 100%;
@@ -929,8 +967,7 @@ fieldset {
   #paper {
     padding: 8px;
   }
-  #html,
-  #markdown {
+  #html {
     padding: 10px;
   }
   nav {
@@ -939,15 +976,12 @@ fieldset {
   .heading {
     height: 46px;
   }
-  #title {
-    padding-right: 28px;
-  }
 }
 
 #tools {
   container-type: inline-size;
 }
-@container (max-width: 625px) {
+@container (max-width: 735px) {
   #tools button {
     flex-direction: column;
     font-size: 12px;
@@ -977,7 +1011,7 @@ fieldset {
 }
 #draftStatus svg {
   width: 15px;
-  color: var(--green);
+  color: var(--action);
 }
 #draftStatus.error,
 #draftStatus.error svg {
@@ -1017,7 +1051,7 @@ fieldset {
   background: transparent;
 }
 #colors button[aria-pressed='true']::before {
-  outline: 2px solid var(--green);
+  outline: 2px solid var(--action);
   outline-offset: 2px;
 }
 #strokes button::before {
@@ -1028,7 +1062,7 @@ fieldset {
   border-radius: 9px;
 }
 #strokes button[aria-pressed='true'] {
-  box-shadow: inset 0 0 0 1px #b2d9ca;
+  box-shadow: inset 0 0 0 1px var(--focus-ring);
 }
 @container (max-width: 495px) {
   #styles .row span {

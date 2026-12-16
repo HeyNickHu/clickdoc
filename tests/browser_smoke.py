@@ -7,6 +7,7 @@ import re
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from threading import Thread
+from unittest.mock import patch
 
 from PIL import Image, ImageChops
 from playwright.sync_api import expect, sync_playwright
@@ -26,7 +27,7 @@ def run(root, browser):
         image.paste("magenta", (670, 320, 735, 380))
         image.save(raw)
         caps.append(Capture(raw, 1550, 114, 2, "Private window"))
-    with ReviewServer(root / "out", "创建项目与邀请成员", caps, View.BOTH) as server:
+    with ReviewServer(root / "default", "创建项目与邀请成员", caps, View.BOTH) as server:
         t = Thread(target=server.serve_forever, daemon=True)
         t.start()
         get = page.locator
@@ -147,6 +148,17 @@ def run(root, browser):
             page.route("**/data", legacy_data)
             page.goto(server.url)
             ready()
+            get("#batch").click()
+            get("#all").click()
+            get("#deleteMany").click()
+            expect(get("#emptySteps")).to_be_visible()
+            expect(get("#draftStatus")).to_have_text("草稿已保存")
+            page.reload()
+            expect(get("#startSteps")).to_be_visible()
+            get("#startSteps").click()
+            expect(get(".item")).to_have_count(5)
+            expect(get("#draftStatus")).to_have_text("草稿已保存")
+            ready()
             expect(get("[data-tool=brush]")).to_be_disabled()
             expect(get("[data-tool=ellipse]")).to_be_disabled()
             expect(get("[data-tool=rect]")).to_be_enabled()
@@ -173,8 +185,11 @@ def run(root, browser):
             expect(ring).to_have_attribute("cx", "1550")
             get("#removeMark").click()
             expect(ring).to_have_count(0)
+            expect(get("#toggleRing")).to_have_text("恢复点击圈")
+            assert get("#toggleRing").evaluate("b => b.scrollWidth <= b.clientWidth")
             get("#toggleRing").click()
             expect(ring).to_have_attribute("r", "37")
+            expect(get("#toggleRing")).to_have_css("border-radius", "50%")
             get("#undo").click()
             expect(ring).to_have_count(0)
             get("#undo").click()
@@ -259,8 +274,9 @@ def run(root, browser):
             drag(0.74, 0.72, 0.90, 0.85)
             first_rect = get('[aria-label="定位矩形 01"]')
             second_rect = get('[aria-label="定位矩形 02"]')
-            expect(first_rect).to_contain_text("左上")
-            expect(second_rect).to_contain_text("右下")
+            expect(first_rect).to_have_text("矩形 01")
+            expect(second_rect).to_have_text("矩形 02")
+            expect(get("#marks .locate small")).to_have_count(0)
             first_rect.click()
             frame = get("#selection")
             expect(frame).to_have_attribute("data-label", "矩形 01")
@@ -390,6 +406,10 @@ def run(root, browser):
             expect(get('#colors [aria-pressed="true"]')).to_have_attribute("aria-label", "蓝色")
             expect(get('#strokes [aria-pressed="true"]')).to_have_attribute("data-stroke", "6")
             page.keyboard.press("Meta+d")
+            # Wait for the reordered rows to settle under the stationary mouse.
+            page.evaluate(
+                "() => new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))"
+            )
             expect(get("#selection")).to_have_attribute("data-label", "矩形 04")
             page.keyboard.press("Backspace")
             expect(get("#marks .mark")).to_have_count(3)
@@ -612,15 +632,35 @@ def run(root, browser):
                 """i=>{const c=document.createElement('canvas');c.width=i.naturalWidth;c.height=i.naturalHeight;c.getContext('2d').drawImage(i,0,0);return c.toDataURL()}"""
             )
             get("[data-format=markdown]").click()
-            expect(get("#markdown")).to_contain_text("step_01_focus.png")
-            md = get("#markdown").text_content()
+            for variant in ("full", "focus"):
+                img = get(f'#html .readme-body img[data-number="1"][data-view="{variant}"]')
+                img.scroll_into_view_if_needed()
+                expect(img).to_have_attribute("src", re.compile("blob:.*"))
+                img.evaluate("i=>i.decode()")
+                assert img.evaluate(
+                    "i=>Math.abs(i.height-i.width*i.naturalHeight/i.naturalWidth)<1.5"
+                )
+            expect(get("[data-format=source]")).to_have_count(0)
+            get("[data-format=pdf]").click()
+            first = get("#pdfPages img").first
+            expect(first).to_be_visible(timeout=16000)
+            first.evaluate("i=>i.decode()")
             get("#preview").click()
             ready()
             for width, height in [(1050, 700), (820, 670), (390, 844)]:
                 page.set_viewport_size({"width": width, "height": height})
                 assert page.evaluate("document.documentElement.scrollWidth") <= width
             get("#save").click()
+            expect(get("#editPath")).to_be_hidden()
+            (root / "out").mkdir()
+            with patch(
+                "clickdoc.reviewer.delivery.choose_folder", return_value=root.resolve() / "out"
+            ):
+                get("#chooseFolder").click()
+                expect(get("#chooseFolder strong")).to_have_text("out")
+            get("#exportDialog [type=submit]").click()
             expect(get("#done")).to_be_visible()
+            assert not (root / "default").exists()
             assert not errors
         finally:
             server.shutdown()
@@ -628,7 +668,8 @@ def run(root, browser):
     guide = root / "out/guide.html"
     page.goto(guide.resolve().as_uri())
     assert get("img").count() == 6
-    assert (root / "out/README.md").read_text(encoding="utf-8") == md
+    md = (root / "out/README.md").read_text(encoding="utf-8")
+    assert "step_01_focus.png" in md
     preview = Image.open(io.BytesIO(base64.b64decode(png.split(",")[1]))).convert("RGB")
     with Image.open(root / "out/assets/step_01.png") as full:
         assert not ImageChops.difference(full, preview).getbbox()

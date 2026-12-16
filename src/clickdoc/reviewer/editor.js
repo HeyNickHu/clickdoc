@@ -2,7 +2,16 @@
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => Array.from(document.querySelectorAll(s));
 const icons = {
+  copy: 'M8 8h12v13H8zM4 16V3h12',
+  replace: 'M4 8h16l-4-4m4 12H4l4 4',
+  front: 'M4 4h16M6 13l6-6 6 6M12 7v14',
+  back: 'M4 20h16M6 11l6 6 6-6M12 17V3',
+  unlock: 'M5 10h14v11H5zM8 10V7a4 4 0 0 1 8 0M12 14v3',
+  lock: 'M5 10h14v11H5zM8 10V7a4 4 0 0 1 8 0v3M12 14v3',
+  invisible: 'M3 3l18 18M9 5Q16 3 22 12l-3 4M5 8l-3 4q6 9 14 6',
+  more: 'M4 12a1 1 0 1 1 2 0 1 1 0 1 1-2 0M11 12a1 1 0 1 1 2 0 1 1 0 1 1-2 0M18 12a1 1 0 1 1 2 0 1 1 0 1 1-2 0',
   move: 'M4 3l16 9-7 1 4 7-3 2-4-7-5 5z',
+  lens: 'M17 17l5 5M19 11a8 8 0 1 1-16 0 8 8 0 1 1 16 0M7 11h8M11 7v8',
   ellipse: 'M22 12a10 8 0 1 1-20 0 10 8 0 1 1 20 0',
   brush: 'M9 14 18 3q2-2 3 1L12 16M9 14q-4-1-4 3 0 2-3 3 10 3 10-4z',
   pen: 'M4 16 17 3l4 4L8 20l-5 1z M14 6l4 4',
@@ -10,6 +19,7 @@ const icons = {
   redo: 'M16 4l5 5-5 5m5-5H10a6 6 0 0 0 0 12h3',
   eye: 'M2 12Q12-4 22 12Q12 28 2 12M15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0',
   export: 'M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5',
+  folder: 'M2 7V5a2 2 0 0 1 2-2h5l3 3h8a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V7Zm0 2h20',
   up: 'M5 11l7-7 7 7M12 4v16',
   down: 'M5 13l7 7 7-7M12 20V4',
   target: 'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0 M15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0',
@@ -36,7 +46,7 @@ const icon = (name) =>
   '/></svg>';
 $$('[data-icon]').forEach((i) => (i.innerHTML = icon(i.dataset.icon)));
 const tools = {
-  move: '拖动标注移位，拖右下角缩放',
+  move: '拖动空白处框选 · Shift 多选 · 拖右下角缩放',
   ellipse: '拖出圆形或椭圆，按住 Shift 画正圆',
   brush: '按住自由绘图，松开完成一笔',
   crop: '拖出需要保留的区域',
@@ -46,6 +56,7 @@ const tools = {
   text: '连续点击添加文字，拖动已有文字移位',
 };
 const labels = {
+  lens: '放大镜',
   ellipse: '圆形',
   brush: '画笔',
   mask: '打码',
@@ -85,7 +96,9 @@ const step = () => doc.steps.find((s) => s.id === active);
 const index = () => doc.steps.indexOf(step());
 const plainTitle = (s, i) => s.title.trim() || 'Step ' + (i + 1);
 const pad = (n) => String(n).padStart(2, '0');
-const bounds = (s) => s.edits.crop || [0, 0, geometry[s.id].width, geometry[s.id].height];
+const isNote = (s) => s?.kind === 'text';
+const geo = (s) => geometry[s.asset ?? s.id];
+const bounds = (s) => s.edits.crop || [0, 0, geo(s).width, geo(s).height];
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 
 function message(text, error = false) {
@@ -110,6 +123,20 @@ async function post(route, body, signal) {
 // Keep the current frame visible until its replacement has decoded. Never
 // reuse pixels across steps or crops, or let a late response win a race.
 const requests = new Map();
+// Keep compressed, already-redacted thumbnails only. Decoded bitmaps are released
+// when a row leaves the scroll buffer, even in a very long document.
+const thumbnails = new Map();
+let thumbnailBytes = 0;
+function cacheThumbnail(key, blob) {
+  if (thumbnails.has(key) || blob.size > 512 * 1024) return;
+  thumbnails.set(key, blob);
+  thumbnailBytes += blob.size;
+  while (thumbnailBytes > 8 * 1024 * 1024 || thumbnails.size > 120) {
+    const oldest = thumbnails.keys().next().value;
+    thumbnailBytes -= thumbnails.get(oldest).size;
+    thumbnails.delete(oldest);
+  }
+}
 function release(img) {
   const req = requests.get(img);
   if (!req) return;
@@ -129,7 +156,7 @@ function pendingLayer(img, s, masks, displayed) {
   svg.setAttribute('viewBox', [l, t, r - l, b - t].join(' '));
   svg.setAttribute('aria-hidden', 'true');
   svg.classList.add('pending-marks');
-  for (const mark of masks) drawMark(svg, mark, geometry[s.id].scale);
+  for (const mark of masks) drawMark(svg, mark, geo(s).scale);
   img.after(svg);
   return svg;
 }
@@ -138,14 +165,22 @@ function paint(img, s, number, mode) {
   const editor = mode === 'editor';
   // Keep the bitmap stable while editing. Only redactions need to be baked
   // into it. Thumbnails, document previews and exports still use Pillow.
-  const masks = s.edits.marks.filter((m) => m.kind === 'mask');
-  if (editor) s = { ...s, edits: { ...s.edits, marks: masks } };
+  const masks = s.edits.marks.filter((m) => m.kind === 'mask' && (!editor || !m.hidden));
+  if (editor) s = { ...s, edits: { ...s.edits, ringIndex: undefined, marks: masks } };
   const edits = editor ? [s.edits.crop, masks] : s.edits;
-  const key = JSON.stringify([s.id, mode, editor ? null : [number, s.point], edits]);
+  const options = mode === 'full' || mode === 'focus' ? imageOptions() : undefined;
+  const key = JSON.stringify([
+    s.id,
+    s.asset,
+    mode,
+    editor ? null : [number, s.point],
+    edits,
+    options,
+  ]);
   const previous = requests.get(img);
   if (previous?.key === key) return;
   const canCover = editor || mode === 'thumb';
-  const frameKey = JSON.stringify([s.id, mode, s.edits.crop, canCover ? null : masks]);
+  const frameKey = JSON.stringify([s.id, s.asset, mode, s.edits.crop, canCover ? null : masks]);
   const reuse = previous?.url && previous.frameKey === frameKey;
   if (reuse) {
     previous.controller.abort();
@@ -169,8 +204,16 @@ function paint(img, s, number, mode) {
     $('#loading').textContent = '正在载入截图…';
   }
   async function load() {
-    const r = await post('render', { step: s, number, mode }, req.controller.signal);
-    const blob = await r.blob();
+    let blob = mode === 'thumb' && thumbnails.get(key);
+    if (!blob) {
+      const r = await post(
+        'render',
+        { step: s, number, mode, imageOptions: options },
+        req.controller.signal,
+      );
+      blob = await r.blob();
+      if (mode === 'thumb' && !req.controller.signal.aborted) cacheThumbnail(key, blob);
+    }
     if (requests.get(img) !== req) return;
     const next = new Image();
     const url = URL.createObjectURL(blob);
@@ -192,6 +235,7 @@ function paint(img, s, number, mode) {
         $('#loading').hidden = true;
         picture.hidden = false;
         picture.style.visibility = 'visible';
+        if (step()?.edits.marks.some((m) => m.kind === 'lens')) renderArtwork();
         layout();
       }
     } finally {
@@ -204,7 +248,7 @@ function paint(img, s, number, mode) {
       // Keep the last usable frame and pending masks. Allow retry on refresh.
       req.key = null;
       img.removeAttribute('aria-busy');
-      if (mode === 'thumb') delete img.dataset.version;
+      if (mode === 'thumb') delete img.thumbVersion;
       message('标注预览更新失败，可撤销后重试。' + err.message, true);
       return;
     }
@@ -219,12 +263,15 @@ function paint(img, s, number, mode) {
 const lazy = new IntersectionObserver(
   (entries) => {
     for (const e of entries) {
-      if (!e.isIntersecting) continue;
       const img = e.target;
-      lazy.unobserve(img);
+      if (!e.isIntersecting) {
+        if (doc?.steps.length >= 24) release(img);
+        continue;
+      }
       if (!img.isConnected) continue;
       const n = Number(img.dataset.number);
-      if (doc.steps[n - 1]) paint(img, doc.steps[n - 1], n, img.dataset.view);
+      if (doc?.steps[n - 1] && !isNote(doc.steps[n - 1]))
+        paint(img, doc.steps[n - 1], n, img.dataset.view);
     }
   },
   { rootMargin: '360px' },
@@ -235,14 +282,18 @@ function discard(root) {
     release(img);
   });
 }
-// Drafts belong to the running recorder. No screenshots or text go into browser storage.
+// Both project and temporary drafts stay out of browser storage.
 let draftRevision = 0,
   draftTimer;
 const draftStatus = $('#draftStatus');
 function draftState(text, error = '') {
   draftStatus.classList.toggle('error', !!error);
   draftStatus.disabled = !error;
-  draftStatus.title = error ? error + '，点击重试' : '草稿仅在本机审核期间可用，请保持终端运行';
+  draftStatus.title = error
+    ? error + '，点击重试'
+    : projectId
+      ? '原图和修改保存在本机项目库'
+      : '草稿仅在本机审核期间可用，请保持终端运行';
   draftStatus.querySelector('i').innerHTML = icon(error ? 'redo' : 'check');
   draftStatus.querySelector('span').textContent = text;
 }
@@ -278,6 +329,7 @@ async function saveDraft() {
   clearTimeout(draftTimer);
   draftTimer = null;
   if (!doc) return;
+  if (projectId) return saveProject();
   const revision = draftRevision;
   const body = JSON.stringify({ revision, active, doc: draftDocument() });
   try {
@@ -319,11 +371,13 @@ function initDraft(data) {
       lastMarkNumber.set(key, Math.max(lastMarkNumber.get(key) || 0, mark.listNo));
     }
   }
-  draftState('草稿已恢复');
+  draftState(projectId ? '已保存到本地' : '草稿已恢复');
 }
 
 function snapshot() {
-  return JSON.stringify({ doc, active });
+  // Keep immutable branding strings shared instead of duplicating them in every undo entry.
+  const { publication, ...content } = doc;
+  return { content: JSON.stringify(content), publication, active };
 }
 function remember(key = null) {
   scheduleDraft();
@@ -342,7 +396,11 @@ function historyButtons() {
 function historyChange(from, to) {
   if (!from.length || busy) return;
   to.push(snapshot());
-  ({ doc, active } = JSON.parse(from.pop()));
+  const saved = from.pop();
+  active = saved.active;
+  doc = JSON.parse(saved.content);
+  if (saved.publication) doc.publication = saved.publication;
+  expandChapter();
   scheduleDraft();
   group = null;
   checked.clear();
@@ -362,32 +420,41 @@ function choose(id) {
   if (!doc.steps.some((s) => s.id === id)) return;
   group = null;
   active = id;
+  expandChapter();
   zoom = null;
   scheduleDraft();
   refresh();
+  if (preview && designing) scheduleDocument(true);
 }
-function orderButtons() {
-  $('#order').hidden = batch;
+function syncStepActions() {
+  $('#insert').hidden = $('#recordMore').hidden = batch || !projectId;
+  $('#recordMore').title = doc.steps.length ? '在第 ' + (index() + 1) + ' 步后补录' : '补录步骤';
+  $('#batch').hidden = !doc.steps.length;
   $('#bulk').hidden = !batch;
   $('#batch').textContent = batch ? '完成' : '多选';
-  $('#up').disabled = index() === 0;
-  $('#down').disabled = index() === doc.steps.length - 1;
-  $('#delete').disabled = doc.steps.length === 1;
-  $('#deleteMany').disabled = !checked.size || checked.size === doc.steps.length;
+  $('#deleteMany').disabled = !checked.size;
   $('#deleteMany').textContent = checked.size ? '删除所选 (' + checked.size + ')' : '删除所选';
   $('#all').textContent = checked.size === doc.steps.length ? '取消全选' : '全选';
-  $('#deleteMany').title = checked.size === doc.steps.length ? '请至少保留一步' : '';
 }
 function remove(ids) {
-  if (!ids.size || ids.size >= doc.steps.length) return;
+  if (!ids.size) return;
   const i = index(),
     n = ids.size;
   change(() => {
-    doc.steps = doc.steps.filter((s) => !ids.has(s.id));
-    if (!step()) active = doc.steps[Math.min(i, doc.steps.length - 1)].id;
+    let incoming = '';
+    doc.steps = doc.steps.filter((s) => {
+      if (ids.has(s.id)) {
+        incoming = s.chapter || incoming;
+        return false;
+      }
+      if (incoming && !s.chapter) s.chapter = incoming;
+      incoming = '';
+      return true;
+    });
+    if (!step()) active = doc.steps[Math.min(i, doc.steps.length - 1)]?.id ?? null;
     batch = false;
     checked.clear();
-  }, true);
+  }, ids.has(active));
   message('已删除 ' + n + ' 步，可撤销');
 }
 $('#delete').onclick = () => remove(new Set([active]));
@@ -410,8 +477,6 @@ function move(id, destination) {
     active = id;
   }, true);
 }
-$('#up').onclick = () => move(active, index() - 1);
-$('#down').onclick = () => move(active, index() + 1);
 function dragStep(event, id) {
   if (event.button !== 0 || batch) return;
   event.preventDefault();
@@ -432,8 +497,9 @@ function dragStep(event, id) {
           ? 9
           : 0;
     list.scrollBy(horizontal ? delta : 0, horizontal ? 0 : delta);
-    const rows = Array.from(list.children);
+    const rows = $$('#list .item');
     at = rows.findIndex((row) => {
+      if (row.hidden) return false;
       const r = row.getBoundingClientRect();
       return pos < (horizontal ? r.left + r.width / 2 : r.top + r.height / 2);
     });
@@ -465,6 +531,7 @@ function dragStep(event, id) {
   };
 }
 function renderList() {
+  $$('.chapterBar').forEach((b) => b.remove());
   const existing = new Map(Array.from(list.children, (r) => [Number(r.dataset.id), r]));
   $('#count').textContent = doc.steps.length;
   doc.steps.forEach((s, i) => {
@@ -475,13 +542,25 @@ function renderList() {
       row.innerHTML =
         '<span class="ordinal"></span><div class="thumb"><div class="miniature"><img alt="" draggable="false"></div><span></span></div><button class="grip" title="拖动排序">' +
         icon('grip') +
-        '</button><input type="checkbox">';
+        '</button><input type="checkbox"><button class="removeStep" title="删除步骤">' +
+        icon('close') +
+        '</button>';
+      const removeStep = row.querySelector('.removeStep');
+      removeStep.onpointerdown = (e) => e.stopPropagation();
+      removeStep.onclick = (e) => {
+        e.stopPropagation();
+        remove(new Set([s.id]));
+      };
       const check = row.querySelector('input');
       row.onpointerdown = (e) => {
         if (e.pointerType === 'mouse' || e.target.closest('.grip')) dragStep(e, s.id);
       };
+      if (projectId) addInsertionButton(row, s.id);
       row.tabIndex = 0;
+      row.setAttribute('aria-haspopup', 'menu');
+      row.oncontextmenu = (e) => stepMenu(e, row, s.id);
       row.onkeydown = (e) => {
+        if (e.shiftKey && e.key === 'F10') return stepMenu(e, row, s.id);
         if (e.target === row && (e.key === 'Enter' || e.key === ' ')) {
           e.preventDefault();
           row.click();
@@ -493,30 +572,60 @@ function renderList() {
           if (e.target !== check) check.checked = !check.checked;
           if (check.checked) checked.add(s.id);
           else checked.delete(s.id);
-          orderButtons();
+          syncStepActions();
         } else choose(s.id);
       };
     }
     existing.delete(s.id);
-    row.className = 'item' + (s.id === active ? ' active' : '');
+    const title = plainTitle(s, i);
+    const version = JSON.stringify([i, s.asset, s.point, s.edits]);
+    const selected = s.id === active;
+    const checkState = checked.has(s.id);
+    if (
+      row.lastTitle === title &&
+      row.lastVersion === version &&
+      row.lastBatch === batch &&
+      row.lastSelected === selected &&
+      row.lastChecked === checkState &&
+      row.querySelector('img').thumbVersion !== undefined
+    ) {
+      if (list.children[i] !== row) list.insertBefore(row, list.children[i] || null);
+      return;
+    }
+    Object.assign(row, {
+      lastTitle: title,
+      lastVersion: version,
+      lastBatch: batch,
+      lastSelected: selected,
+      lastChecked: checkState,
+    });
+    row.className = 'item' + (selected ? ' active' : '');
     row.querySelector('.ordinal').textContent = pad(i + 1);
     row.setAttribute('aria-current', s.id === active ? 'step' : 'false');
-    const name = plainTitle(s, i);
-    row.querySelector('.thumb span').textContent = name;
-    row.querySelector('.thumb').title = name;
+    row.querySelector('.thumb span').textContent = title;
+    row.querySelector('.thumb').title = title;
     const check = row.querySelector('input');
     check.hidden = !batch;
     check.checked = checked.has(s.id);
     check.setAttribute('aria-label', '选择第 ' + (i + 1) + ' 步');
     row.querySelector('.grip').hidden = batch;
+    const removeStep = row.querySelector('.removeStep');
+    removeStep.hidden = batch;
+    removeStep.setAttribute('aria-label', '删除第 ' + (i + 1) + ' 步');
     row.querySelector('.grip').setAttribute('aria-label', '拖动第 ' + (i + 1) + ' 步排序');
     if (list.children[i] !== row) list.insertBefore(row, list.children[i] || null);
     const img = row.querySelector('img');
+    row.classList.toggle('textOnly', isNote(s));
+    if (isNote(s)) {
+      lazy.unobserve(img);
+      release(img);
+      delete img.thumbVersion;
+      return;
+    }
     img.dataset.number = i + 1;
     img.dataset.view = 'thumb';
-    const version = JSON.stringify([i, s.point, s.edits]);
-    if (img.dataset.version !== version) {
-      img.dataset.version = version;
+    if (img.thumbVersion !== version) {
+      img.thumbVersion = version;
       if (requests.has(img)) paint(img, s, i + 1, 'thumb');
       else lazy.observe(img);
     }
@@ -525,11 +634,12 @@ function renderList() {
     discard(row);
     row.remove();
   });
-  orderButtons();
+  syncStepActions();
+  renderChapters();
 }
 function showSelection() {
   const row = $('.item.active');
-  if (!row || batch) return;
+  if (!row || batch || row.hidden) return;
   revealRow(list, row);
 }
 function revealRow(list, row) {
@@ -540,17 +650,25 @@ function revealRow(list, row) {
   if (b.right > a.right) list.scrollLeft += b.right - a.right;
   if (b.left < a.left) list.scrollLeft -= a.left - b.left;
 }
+function syncTitleWidth() {
+  const title = $('#title');
+  $('.guide i').dataset.title = title.value || title.placeholder;
+}
 function editField(input, key, isGuide = false) {
   input.oninput = () => {
     remember(input.id);
-    if (isGuide) doc.title = input.value;
-    else step()[key] = input.value;
+    if (isGuide) {
+      doc.title = input.value;
+      syncTitleWidth();
+    } else step()[key] = input.value;
     if (!isGuide && key === 'title') {
       const title = plainTitle(step(), index());
+      $('.item.active').lastTitle = title;
       $('.item.active .thumb span').textContent = title;
       $('.item.active .thumb').title = title;
     }
     if (preview) scheduleDocument();
+    else if (isNote(step())) showNote();
   };
   input.onblur = () => {
     group = null;
@@ -585,7 +703,7 @@ let selected = null,
 const red = '#ed2436';
 let lightColors = [];
 const defaults = { color: red };
-const hasStroke = (kind) => ['brush', 'rect', 'ellipse', 'arrow'].includes(kind);
+const hasStroke = (kind) => ['brush', 'rect', 'ellipse', 'arrow', 'lens'].includes(kind);
 const strokeOf = (m) => m.stroke ?? (m.kind === 'brush' ? 4 : 3);
 function drawingStyle(kind) {
   if (kind === 'mask' || kind === 'crop') return {};
@@ -615,18 +733,18 @@ function initStyles(data) {
   };
 }
 function syncStyles() {
-  if (!doc || $('#styles').hidden) return;
+  if (!doc || !step() || $('#styles').hidden) return;
   const mark = writing || step().edits.marks[selected];
   const kind = writing ? 'text' : selected === RING ? 'ring' : mark?.kind || tool;
   const color =
     kind === 'ring' ? step().edits.ringColor || red : mark ? mark.color || red : defaults.color;
   const width = strokeOf(mark || { ...defaults, kind });
   for (const b of $$('#colors button')) {
-    b.disabled = ['mask', 'crop'].includes(kind);
+    b.disabled = multi.size > 0 || ['mask', 'crop'].includes(kind);
     b.setAttribute('aria-pressed', !b.disabled && b.dataset.color === color);
   }
   for (const b of $$('#strokes button')) {
-    b.disabled = !hasStroke(kind) && kind !== 'move';
+    b.disabled = multi.size > 0 || (!hasStroke(kind) && kind !== 'move');
     b.setAttribute('aria-pressed', !b.disabled && Number(b.dataset.stroke) === width);
   }
 }
@@ -669,6 +787,8 @@ function pathBounds(points) {
 }
 function markBox(id) {
   if (id === RING) return ringBounds;
+  const member = gesture?.members?.find((m) => m.id === id);
+  if (member?.draft) return member.box;
   if (gesture?.draft && gesture.id === id) return gesture.box;
   const mark = step().edits.marks[id];
   if (mark.kind === 'text') return labelBoxes.get(id);
@@ -691,25 +811,28 @@ function nearPath([x, y], points, distance) {
 function hitMark(p) {
   const [x, y] = p;
   const tolerance = 5 / factor();
-  if (ringBounds) {
-    const [cx, cy] = step().point,
-      [bx, by, badge] = badgePosition;
-    if (
-      Math.hypot(x - cx, y - cy) <= ringRadius() + tolerance ||
-      Math.hypot(x - bx, y - by) <= badge + tolerance
-    )
-      return RING;
-  }
-  const marks = step().edits.marks;
-  for (let i = marks.length - 1; i >= 0; i--) {
-    if (marks[i].kind === 'mask' && contains(marks[i].points, p)) return i;
-  }
   let interior = null;
-  for (let i = marks.length - 1; i >= 0; i--) {
-    const m = marks[i];
+  for (const i of layerOrder().reverse()) {
+    if (!editable(i)) continue;
+    if (i === RING) {
+      if (!ringBounds) continue;
+      const [cx, cy] = step().point,
+        [bx, by, badge] = badgePosition;
+      if (
+        Math.hypot(x - cx, y - cy) <= ringRadius() + tolerance ||
+        Math.hypot(x - bx, y - by) <= badge + tolerance
+      )
+        return RING;
+      continue;
+    }
+    const m = step().edits.marks[i];
+    if (m.kind === 'mask' || m.kind === 'lens') {
+      if (contains(m.points, p)) return i;
+      continue;
+    }
     if (m.kind === 'arrow' || m.kind === 'brush') {
       if (
-        nearPath(p, m.points, tolerance + (strokeOf(m) * geometry[active].scale * (m.size || 100)) / 200)
+        nearPath(p, m.points, tolerance + (strokeOf(m) * geo(step()).scale * (m.size || 100)) / 200)
       )
         return i;
       continue;
@@ -723,7 +846,12 @@ function hitMark(p) {
       const distance = Math.hypot((2 * x - l - r) / (r - l), (2 * y - t - b) / (b - t));
       if ((Math.abs(distance - 1) * Math.min(r - l, b - t)) / 2 <= tolerance) return i;
       if (distance <= 1) interior ??= i;
-    } else if (x >= l - tolerance && x <= r + tolerance && y >= t - tolerance && y <= b + tolerance) {
+    } else if (
+      x >= l - tolerance &&
+      x <= r + tolerance &&
+      y >= t - tolerance &&
+      y <= b + tolerance
+    ) {
       if (Math.min(x - l, r - x, y - t, b - y) <= tolerance) return i;
       interior ??= i;
     }
@@ -740,7 +868,7 @@ function transformMark(g, dx, dy) {
     h = b - y;
   const [left, top, right, bottom] = bounds(step());
   // Don't silently discard the part of a mark outside an existing crop.
-  const { width, height } = geometry[active];
+  const { width, height } = geo(step());
   const l = Math.max(0, Math.min(left, x)),
     t = Math.max(0, Math.min(top, y));
   const u = Math.min(width, Math.max(right, r)),
@@ -776,11 +904,19 @@ function transformMark(g, dx, dy) {
     if (m.kind === 'brush') {
       const ratio =
         w === 1 && h === 1
-          ? 1 + (dx + dy) / (24 * geometry[active].scale)
+          ? 1 + (dx + dy) / (24 * geo(step()).scale)
           : Math.hypot(sx, sy) / Math.hypot(w, h);
       draft.size = clamp(Math.round((m.size || 100) * ratio), 50, 400);
     }
     box = pathBounds(points);
+  } else if (m.kind === 'lens') {
+    const ratio = clamp(
+      1 + (w * dx + h * dy) / (w * w + h * h),
+      Math.min(1, 6 / Math.min(w, h)),
+      Math.min((u - x) / w, (v - y) / h),
+    );
+    box = [x, y, x + Math.round(w * ratio), y + Math.round(h * ratio)];
+    draft = { ...m, points: box };
   } else {
     box = [x, y, clamp(r + dx, x + Math.min(6, w), u), clamp(b + dy, y + Math.min(6, h), v)];
     draft = { ...m, points: box };
@@ -803,7 +939,8 @@ function startTransform(e, id, kind) {
     startBox = markBox(id);
   if (!startBox) return;
   capturePointer(e);
-  const editOnClick = kind === 'move' && tool === 'text' && original?.kind === 'text' && selected === id;
+  const editOnClick =
+    kind === 'move' && tool === 'text' && original?.kind === 'text' && selected === id;
   selectMark(id);
   gesture = {
     kind,
@@ -819,11 +956,14 @@ function startTransform(e, id, kind) {
 }
 function paintWithoutMask(id) {
   const s = step();
-  const edits = { ...s.edits, marks: s.edits.marks.filter((_, i) => i !== id) };
+  const edits = {
+    ...s.edits,
+    marks: s.edits.marks.filter((_, i) => (id instanceof Set ? !id.has(i) : i !== id)),
+  };
   paint($('#base'), { ...s, edits }, index() + 1, 'editor');
 }
 function frame() {
-  const id = writing ? writing.id : (hovered ?? selected);
+  const id = multi.size ? null : writing ? writing.id : (hovered ?? selected);
   const row = id === null ? null : markRow(id);
   if (row !== highlightedRow) {
     highlightedRow?.classList.remove('highlighted');
@@ -833,7 +973,8 @@ function frame() {
   const box = writing ? writing.box : id === null ? null : markBox(id);
   overlay.querySelector('.path-highlight')?.remove();
   selection.hidden = true;
-  if (!box || crop || tool === 'crop' || (gesture && !['move', 'resize'].includes(gesture.kind))) return;
+  if (!box || crop || tool === 'crop' || (gesture && !['move', 'resize'].includes(gesture.kind)))
+    return;
   const [l, t, r, b] = bounds(step()),
     f = factor();
   const [x, y, u, v] = box;
@@ -855,9 +996,13 @@ function frame() {
     selection.dataset.label = markName(mark);
     selection.classList.toggle('align-right', (r - l) * f - left < 68);
     // Crossing strokes can share a bounding box. Trace the actual path on list hover.
-    if (hovered === id && (mark.kind === 'brush' || mark.kind === 'arrow') && row.matches(':hover')) {
+    if (
+      hovered === id &&
+      (mark.kind === 'brush' || mark.kind === 'arrow') &&
+      row.matches(':hover')
+    ) {
       const trace = shape('g', { class: 'path-highlight', 'pointer-events': 'none' });
-      drawMark(trace, mark, geometry[active].scale, '#168467');
+      drawMark(trace, mark, geo(step()).scale, '#007aff');
     }
   }
   $('#resizeMark').hidden = !!writing;
@@ -867,23 +1012,27 @@ function frame() {
   $('#resizeMark').title = '拖动缩放' + label;
 }
 function selectMark(id) {
+  resetGroup();
   hovered = null;
   selected = id;
   if (!writing) {
     const copy = navigator.platform.includes('Mac') ? '⌘D' : 'Ctrl+D';
     $('#tip').textContent =
-      id === null ? toolTip() : '方向键微调 · ' + (id === RING ? '' : copy + ' 复制 · ') + 'Delete 删除';
+      id === null
+        ? toolTip()
+        : '方向键微调 · ' + (id === RING ? '' : copy + ' 复制 · ') + 'Delete 删除';
   }
   syncStyles();
   frame();
   if (highlightedRow && !$('#properties').matches(':hover'))
-    revealRow($('#properties .fields'), highlightedRow);
+    revealRow($('#details'), highlightedRow);
 }
 function deleteMark(id) {
+  if (id === null || !editable(id)) return;
+  removeLayers(new Set([id]));
   if (id === RING) {
-    change(() => (step().edits.ring = 0));
     message('已移除点击圈和编号，可在右侧恢复');
-  } else if (id !== null) change(() => step().edits.marks.splice(id, 1));
+  }
 }
 const removeButton = $('#removeMark');
 removeButton.onpointerdown = (e) => e.preventDefault();
@@ -930,7 +1079,7 @@ $('#resizeMark').onpointerdown = (e) => {
 const textLayer = $('#textLayer');
 const measure = document.createElement('canvas').getContext('2d');
 function labelGeometry(mark, text) {
-  const { width, height, scale } = geometry[active];
+  const { width, height, scale } = geo(step());
   const ratio = (mark.size || 100) / 100;
   const font = Math.max(6, Math.round(Math.max(12, 18 * scale) * ratio));
   const pad = Math.max(1, Math.round(6 * scale * ratio));
@@ -965,8 +1114,9 @@ function placeLabel(el, mark) {
 function renderLabels() {
   labelBoxes.clear();
   textLayer.replaceChildren();
+  const order = layerOrder();
   step().edits.marks.forEach((m, i) => {
-    if (m.kind !== 'text' || writing?.id === i) return;
+    if (m.kind !== 'text' || m.hidden || writing?.id === i) return;
     const label = document.createElement('textarea');
     label.className = 'canvas-text';
     label.readOnly = true;
@@ -974,6 +1124,7 @@ function renderLabels() {
     label.wrap = 'off';
     label.value = m.text;
     label.dataset.index = i;
+    label.style.zIndex = order.indexOf(i) + 1;
     textLayer.append(label);
     labelBoxes.set(i, placeLabel(label, m));
   });
@@ -1062,21 +1213,6 @@ document.addEventListener(
   true,
 );
 
-const regions = ['左上', '上方', '右上', '左侧', '居中', '右侧', '左下', '下方', '右下'];
-function showLocation(el, [x, y, u, v], [l, t, r, b]) {
-  const outside = x >= r || y >= b || u <= l || v <= t;
-  el.classList.toggle('outside', outside);
-  if (outside) {
-    el.textContent = '裁剪外';
-    return;
-  }
-  // Position the dot at the centre of the visible part of the annotation.
-  const cx = ((Math.max(x, l) + Math.min(u, r)) / 2 - l) / (r - l);
-  const cy = ((Math.max(y, t) + Math.min(v, b)) / 2 - t) / (b - t);
-  el.style.setProperty('--x', cx * 100 + '%');
-  el.style.setProperty('--y', cy * 100 + '%');
-  el.textContent = regions[Math.floor(cy * 3) * 3 + Math.floor(cx * 3)];
-}
 function locateMark(id) {
   if (crop) return message('请先应用或取消裁剪');
   if (preview) togglePreview();
@@ -1092,9 +1228,19 @@ function locateMark(id) {
 }
 function linkMark(row, id) {
   const locate = row.querySelector('.locate');
-  locate.onclick = () => locateMark(id);
-  row.onpointerenter = (e) => {
-    if (e.pointerType === 'touch' || preview || writing || gesture || tool === 'crop' || locate.disabled)
+  locate.onclick = (e) => (e.shiftKey && !preview && !crop ? toggleSelection(id) : locateMark(id));
+  // Reordering layers can fire pointerenter under a stationary cursor.
+  // Only a real pointer move should override the current selection.
+  row.onpointermove = (e) => {
+    if (
+      hovered === id ||
+      e.pointerType === 'touch' ||
+      preview ||
+      writing ||
+      gesture ||
+      tool === 'crop' ||
+      locate.disabled
+    )
       return;
     hovered = id;
     frame();
@@ -1110,19 +1256,26 @@ function renderMarks() {
   const s = step(),
     box = bounds(s);
   $('#restore').hidden = !s.edits.crop;
-  $('#dimensions').textContent = box[2] - box[0] + ' × ' + (box[3] - box[1]) + ' px';
+  const size = box[2] - box[0] + ' × ' + (box[3] - box[1]) + ' px';
+  $('#percent').title = size + ' · 点击按原始尺寸显示';
   const visible = !!s.edits.ring;
-  ringRow.querySelector('.locate').disabled = !visible;
+  const order = layerOrder();
+  setupLayer(ringRow, RING, order.indexOf(RING));
+  $('#batchMask').hidden =
+    !s.edits.marks.some((m) => m.kind === 'mask') || !doc.steps.some((t) => t !== s && !isNote(t));
   $('#toggleRing').innerHTML = visible ? icon('close') : '恢复点击圈';
+  $('#toggleRing').classList.toggle('roundClose', visible);
   $('#toggleRing').setAttribute('aria-label', visible ? '移除点击圈' : '恢复点击圈');
   $('#ringControl').hidden = !visible;
   if (visible) showSize(s.edits.ring);
   const dot = ringRow.querySelector('.dot');
   dot.style.color = s.edits.ringColor || red;
   dot.style.filter = lightColors.includes(s.edits.ringColor) ? 'drop-shadow(0 0 1px #171c1b)' : '';
-  const original = geometry[s.id].point;
+  const original = geo(s).point;
   const inside = contains(box, original);
-  $('#resetPoint').disabled = !inside || original.every((v, i) => v === s.point[i]);
+  $('#resetPoint').hidden = !visible;
+  $('#resetPoint').disabled =
+    !editable(RING) || !inside || original.every((v, i) => v === s.point[i]);
   $('#resetPoint').title = inside ? '恢复录制时的位置' : '原位置在裁剪范围外，请先还原裁剪';
   $('#resetPoint').onclick = () => change(() => (s.point = original.slice()));
   // Keep the pointer target alive when clicking a row commits an inline text edit.
@@ -1135,14 +1288,17 @@ function renderMarks() {
       row.innerHTML =
         '<button class="locate">' +
         icon(m.kind) +
-        '<span></span><small></small></button>' +
-        (m.kind === 'text' ? '<button aria-label="修改标注文字">' + icon('pen') + '</button>' : '') +
-        '<button>' +
+        '<span></span></button>' +
+        (m.kind === 'text'
+          ? '<button aria-label="修改标注文字">' + icon('pen') + '</button>'
+          : '') +
+        '<button class="roundClose">' +
         icon('close') +
         '</button>';
       linkMark(row, i);
       row.lastElementChild.onclick = () => deleteMark(i);
     }
+    setupLayer(row, i, order.indexOf(i));
     const name = markName(m);
     const locate = row.querySelector('.locate');
     const text = m.text ? name + ' · ' + m.text : name;
@@ -1150,27 +1306,57 @@ function renderMarks() {
     symbol.style.color = m.kind === 'mask' ? '' : m.color || red;
     symbol.style.filter = lightColors.includes(m.color) ? 'drop-shadow(0 0 1px #171c1b)' : '';
     locate.querySelector('span').textContent = text;
-    locate.title = '定位' + text;
     locate.setAttribute('aria-label', '定位' + name);
     row.lastElementChild.setAttribute('aria-label', '移除' + name);
-    const area = m.kind === 'text' ? labelGeometry(m, m.text).box : markBox(i);
-    showLocation(locate.querySelector('small'), area, box);
+    locate.title = '定位' + text;
+    if (s.edits.crop) {
+      const [x, y, u, v] = m.kind === 'text' ? labelGeometry(m, m.text).box : markBox(i);
+      if (x >= box[2] || y >= box[3] || u <= box[0] || v <= box[1]) {
+        locate.querySelector('span').textContent += ' · 裁剪外';
+        locate.title += ' · 裁剪外';
+      }
+    }
     if (m.kind === 'text') locate.nextElementSibling.onclick = () => beginText(m.points, i);
   });
 }
 $('#restore').onclick = () => change(() => (step().edits.crop = null), true);
 function refresh() {
+  closeContext();
   clearGesture();
   historyButtons();
   renderList();
   showSelection();
   $('#title').value = doc.title;
+  syncTitleWidth();
+  const empty = !doc.steps.length;
+  $('#emptySteps').hidden = !empty;
+  $('#save').disabled = $('#preview').disabled = $('#properties').hidden = empty;
+  if (empty) {
+    if (preview) return togglePreview();
+    expandEditor(false);
+    release($('#base'));
+    picture.hidden = $('#studio').hidden = $('#note').hidden = true;
+    return;
+  }
+  syncExtras();
+  if (designing) syncDesign();
   $('#position').textContent = pad(index() + 1) + ' / ' + pad(doc.steps.length);
   fields.title.placeholder = 'Step ' + (index() + 1);
-  for (const [key, input] of Object.entries(fields)) input.value = step()[key];
+  for (const [key, input] of Object.entries(fields)) input.value = step()[key] ?? '';
   $$('[data-view]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.view === step().view));
-  renderMarks();
-  if (preview) scheduleDocument(true);
+  const note = isNote(step());
+  if (note && $('#workspace').classList.contains('expanded')) expandEditor(false);
+  $('#imageFields').hidden = note;
+  $('#note').hidden = !note || preview;
+  $('#studio').hidden = note || preview;
+  $('#replace').textContent = note ? '添加截图' : '替换截图';
+  if (note) {
+    release($('#base'));
+    picture.hidden = true;
+    showNote();
+  } else renderMarks();
+  if (preview) scheduleDocument(true, !designing);
+  else if (note) return;
   else {
     paint($('#base'), step(), index() + 1, 'editor');
     renderArtwork();
@@ -1181,17 +1367,22 @@ function refresh() {
 // Image coordinates always refer to the original PNG. Cropping shifts only
 // the viewport; zoom and device pixel ratio never change stored annotations.
 function layout() {
-  if (!doc || preview || picture.hidden) return;
+  if (!doc || !step() || preview || isNote(step()) || picture.hidden) return;
   const [l, t, r, b] = bounds(step()),
     w = r - l,
     h = b - t;
   const padding = 2 * parseFloat(getComputedStyle(surface).paddingLeft);
-  const fit = Math.min((surface.clientWidth - padding) / w, (surface.clientHeight - padding) / h, 1);
+  const fit = Math.min(
+    (surface.clientWidth - padding) / w,
+    (surface.clientHeight - padding) / h,
+    1,
+  );
   const factor = zoom || Math.max(0.001, fit);
   picture.style.width = w * factor + 'px';
   picture.style.height = h * factor + 'px';
   overlay.setAttribute('viewBox', [l, t, w, h].join(' '));
-  artwork.setAttribute('viewBox', overlay.getAttribute('viewBox'));
+  for (const layer of artwork.children)
+    layer.setAttribute('viewBox', overlay.getAttribute('viewBox'));
   $('#percent').textContent = Math.round(factor * 100) + '%';
   $('#minus').disabled = factor <= 0.025;
   $('#plus').disabled = factor >= 4;
@@ -1248,15 +1439,16 @@ function shape(tag, attrs, text, parent = overlay) {
 }
 let badgePosition;
 function ringRadius() {
-  const percent = gesture?.kind === 'resize' ? gesture.size : step().edits.ring;
-  return (20 * geometry[active].scale * percent) / 100;
+  const percent =
+    gesture?.kind === 'resize' && gesture.id === RING ? gesture.size : step().edits.ring;
+  return (20 * geo(step()).scale * percent) / 100;
 }
 function drawRing() {
   ringBounds = null;
   const s = step(),
-    scale = geometry[active].scale,
+    scale = geo(step()).scale,
     n = index() + 1;
-  if (!s.edits.ring) return;
+  if (!s.edits.ring || s.edits.ringHidden) return;
   const [l, t, r, b] = bounds(s);
   const [x, y] = gesture?.point || s.point;
   if (gesture?.point) {
@@ -1267,7 +1459,7 @@ function drawRing() {
       y1: cy,
       x2: x,
       y2: y,
-      stroke: '#115843',
+      stroke: '#0667d9',
       'stroke-width': 1.5,
       'stroke-dasharray': '4 4',
       'vector-effect': 'non-scaling-stroke',
@@ -1276,7 +1468,7 @@ function drawRing() {
       cx,
       cy,
       r: 4 / factor(),
-      fill: '#115843',
+      fill: '#0667d9',
       stroke: 'white',
       'stroke-width': 1.5,
       'vector-effect': 'non-scaling-stroke',
@@ -1341,38 +1533,49 @@ function drawRing() {
 // Every shape has a stable position in the stack, including during a drag.
 function renderArtwork() {
   artwork.replaceChildren();
-  step().edits.marks.forEach((mark, i) => {
-    if (!hasStroke(mark.kind)) return;
-    const group = shape('g', { 'data-index': i }, undefined, artwork);
-    drawMark(group, mark, geometry[active].scale);
+  const [l, t, r, b] = bounds(step());
+  layerOrder().forEach((i, rank) => {
+    const mark = layerState(i);
+    if (mark.kind === 'text' || mark.hidden || (i === RING && step().edits.ringIndex == null))
+      return;
+    const group = shape(
+      'svg',
+      { 'data-index': i, viewBox: [l, t, r - l, b - t].join(' ') },
+      undefined,
+      artwork,
+    );
+    group.style.zIndex = rank + 1;
+    if (i !== RING) drawMark(group, mark, geo(step()).scale);
   });
 }
 function draw() {
-  if (!doc || preview) return;
+  if (!doc || !step() || preview || isNote(step())) return;
   overlay.replaceChildren();
-  overlay.classList.toggle('drag-mark', gesture?.kind === 'move');
-  if (gesture?.draft) {
-    if (gesture.draft.kind === 'text') {
-      const label = textLayer.querySelector('[data-index="' + gesture.id + '"]');
-      if (label) gesture.box = placeLabel(label, gesture.draft);
-    } else if (gesture.draft.kind === 'mask') {
-      drawMark(overlay, gesture.draft, geometry[active].scale);
+  overlay.classList.toggle('drag-mark', ['move', 'group'].includes(gesture?.kind));
+  for (const g of gesture?.members ?? (gesture ? [gesture] : [])) {
+    if (!g.draft) continue;
+    const selector = '[data-index="' + g.id + '"]';
+    if (g.draft.kind === 'text') {
+      const label = textLayer.querySelector(selector);
+      if (label) g.box = placeLabel(label, g.draft);
     } else {
-      const group = artwork.querySelector('[data-index="' + gesture.id + '"]');
+      const group = artwork.querySelector(selector);
       group.replaceChildren();
-      drawMark(group, gesture.draft, geometry[active].scale);
+      drawMark(group, g.draft, geo(step()).scale);
     }
   }
-  // Keep masks above both live layers, including when a mask is being dragged.
-  for (const [i, m] of step().edits.marks.entries()) {
-    if (m.kind === 'mask' && (!gesture?.draft || i !== gesture.id))
-      drawMark(overlay, m, geometry[active].scale);
-  }
   drawRing();
+  const ringLayer = artwork.querySelector('[data-index="-1"]');
+  if (ringLayer) ringLayer.replaceChildren(...overlay.children);
   frame();
-  if (!crop && (!gesture || ['move', 'resize'].includes(gesture.kind))) return;
+  for (const i of multi) {
+    const box = markBox(i);
+    if (box) outline(box);
+  }
+  if (gesture?.kind === 'marquee') return outline(boxOf(gesture.start, gesture.end), true);
+  if (!crop && (!gesture || ['move', 'resize', 'group'].includes(gesture.kind))) return;
   const [l, t, r, b] = bounds(step());
-  const scale = geometry[active].scale;
+  const scale = geo(step()).scale;
   const kind = crop ? 'crop' : gesture.kind;
   if (kind === 'brush') {
     drawMark(overlay, gesture, scale);
@@ -1403,7 +1606,7 @@ function draw() {
         'H' +
         a +
         'Z',
-      fill: '#0d272581',
+      fill: '#11142181',
       'fill-rule': 'evenodd',
     });
     shape('rect', {
@@ -1425,7 +1628,73 @@ function drawMark(parent, mark, scale, color = mark.color || red) {
   const { kind, points, size = 100 } = mark;
   const [x, y, u, v] = points;
   const stroke = Math.max(2, Math.round(strokeOf(mark) * scale));
-  if (kind === 'brush') {
+  if (kind === 'lens' && mark.source) {
+    const [a, b, c, d] = mark.source,
+      [l, t, r, f] = bounds(step());
+    const ratio = Math.min((u - x) / (c - a), (v - y) / (d - b));
+    const w = (c - a) * ratio,
+      h = (d - b) * ratio,
+      left = (x + u - w) / 2,
+      top = (y + v - h) / 2;
+    const dx = (x + u - a - c) / 2,
+      dy = (y + v - b - d) / 2;
+    const fraction = 1 / Math.max(1, Math.abs((2 * dx) / (c - a)), Math.abs((2 * dy) / (d - b)));
+    shape(
+      'line',
+      {
+        x1: (a + c) / 2 + dx * fraction,
+        y1: (b + d) / 2 + dy * fraction,
+        x2: (x + u) / 2,
+        y2: (y + v) / 2,
+        stroke: color,
+        'stroke-width': stroke,
+      },
+      undefined,
+      parent,
+    );
+    const border = (x, y, width, height) =>
+      shape(
+        'rect',
+        {
+          x: x + stroke / 2,
+          y: y + stroke / 2,
+          width: Math.max(0, width - stroke),
+          height: Math.max(0, height - stroke),
+          stroke: color,
+          'stroke-width': stroke,
+          fill: 'none',
+        },
+        undefined,
+        parent,
+      );
+    border(a, b, c - a, d - b);
+    const view = shape(
+      'svg',
+      {
+        x: left,
+        y: top,
+        width: w,
+        height: h,
+        viewBox: [a, b, c - a, d - b].join(' '),
+        overflow: 'hidden',
+      },
+      undefined,
+      parent,
+    );
+    view.style.width = w + 'px';
+    view.style.height = h + 'px';
+    shape('rect', { x: a, y: b, width: c - a, height: d - b, fill: '#171c1b' }, undefined, view);
+    const src = $('#base').getAttribute('src');
+    if (src)
+      shape(
+        'image',
+        { href: src, x: l, y: t, width: r - l, height: f - t, preserveAspectRatio: 'none' },
+        undefined,
+        view,
+      );
+    for (const m of step().edits.marks) if (m.kind === 'mask') drawMark(view, m, scale);
+    border(left, top, w, h);
+  } else if (kind === 'brush') {
     const width = Math.max(2, Math.round((strokeOf(mark) * scale * size) / 100));
     if (points.length === 2)
       shape('circle', { cx: x, cy: y, r: width / 2, fill: color }, undefined, parent);
@@ -1519,14 +1788,15 @@ function detachGesture() {
 }
 function clearGesture() {
   const cancelled = detachGesture();
+  resetGroup();
   selected = hovered = null;
   if (!writing) $('#tip').textContent = toolTip();
   syncStyles();
   selection.hidden = true;
-  if (cancelled?.draft && !preview) {
-    if (cancelled.draft.kind === 'text') renderLabels();
-    else if (cancelled.draft.kind === 'mask') paint($('#base'), step(), index() + 1, 'editor');
-    else renderArtwork();
+  if ((cancelled?.draft || cancelled?.members) && !preview && step() && !isNote(step())) {
+    renderLabels();
+    renderArtwork();
+    paint($('#base'), step(), index() + 1, 'editor');
   }
   if (cancelled?.kind === 'resize' && cancelled.id === RING) showSize(step().edits.ring);
   crop = null;
@@ -1540,7 +1810,22 @@ function selectTool(name) {
   $$('[data-tool]').forEach((el) => el.setAttribute('aria-pressed', el.dataset.tool === tool));
   clearGesture();
 }
-$$('[data-tool]').forEach((el) => (el.onclick = () => selectTool(el.dataset.tool)));
+const toolKeys = {
+  v: 'move',
+  c: 'crop',
+  m: 'mask',
+  a: 'arrow',
+  r: 'rect',
+  o: 'ellipse',
+  b: 'brush',
+  t: 'text',
+};
+for (const [key, name] of Object.entries(toolKeys)) {
+  const button = $('[data-tool="' + name + '"]');
+  button.onclick = () => selectTool(name);
+  button.title = button.textContent.trim() + ' (' + key.toUpperCase() + ')';
+  button.setAttribute('aria-keyshortcuts', key.toUpperCase());
+}
 // Keep names stable across deletions and history changes, independently per screenshot and tool.
 const lastMarkNumber = new Map();
 function addMark(mark) {
@@ -1573,6 +1858,15 @@ overlay.onpointerdown = (e) => {
   const p = locationOf(e);
   const hit = tool === 'crop' || drawOver(e) ? null : hitMark(p);
   if (hit !== null) {
+    if (e.shiftKey) {
+      e.preventDefault();
+      return toggleSelection(hit);
+    }
+    if (multi.has(hit)) {
+      capturePointer(e);
+      gesture = { ...groupDrag(), pointer: e.pointerId, x: e.clientX, y: e.clientY };
+      return;
+    }
     startTransform(e, hit, 'move');
     return;
   }
@@ -1582,7 +1876,10 @@ overlay.onpointerdown = (e) => {
     return;
   }
   if (tool === 'move') {
-    selectMark(null);
+    const ids = e.shiftKey ? currentSelection() : new Set();
+    capturePointer(e);
+    clearGesture();
+    gesture = { kind: 'marquee', ids, pointer: e.pointerId, start: p, end: p };
     return;
   }
   capturePointer(e);
@@ -1603,20 +1900,29 @@ function updateDrag(e) {
   const dx = e.clientX - gesture.x,
     dy = e.clientY - gesture.y;
   const distance = Math.hypot(dx, dy);
-  if (gesture.kind === 'move' || gesture.kind === 'resize') {
+  if (gesture.kind === 'group') {
+    if (!gesture.started && distance < 4) return;
+    if (!gesture.started && gesture.members.some((m) => m.original.kind === 'mask'))
+      paintWithoutMask(multi);
+    gesture.started = true;
+    moveGroup(gesture, Math.round(dx / factor()), Math.round(dy / factor()));
+  } else if (gesture.kind === 'move' || gesture.kind === 'resize') {
     if (!gesture.moved && distance < 4) return;
     const f = factor();
     if (gesture.id !== RING) {
       if (!gesture.moved && gesture.original.kind === 'mask') paintWithoutMask(gesture.id);
       transformMark(gesture, Math.round(dx / f), Math.round(dy / f));
     } else if (gesture.kind === 'resize') {
-      const delta = (dx + dy) / 2 / f / geometry[active].scale;
+      const delta = (dx + dy) / 2 / f / geo(step()).scale;
       gesture.size = clamp(step().edits.ring + Math.round(delta) * 5, 50, 300);
       showSize(gesture.size);
     } else {
       const [x, y] = step().point,
         [l, t, r, b] = bounds(step());
-      gesture.point = [clamp(x + Math.round(dx / f), l, r - 1), clamp(y + Math.round(dy / f), t, b - 1)];
+      gesture.point = [
+        clamp(x + Math.round(dx / f), l, r - 1),
+        clamp(y + Math.round(dy / f), t, b - 1),
+      ];
     }
     gesture.moved = true;
   } else if (gesture.kind === 'brush') {
@@ -1736,7 +2042,7 @@ window.addEventListener(
   true,
 );
 overlay.ondblclick = (e) => {
-  if (tool === 'crop' || drawOver(e) || writing || busy) return;
+  if (tool === 'crop' || drawOver(e) || writing || busy || e.shiftKey || multi.size) return;
   const hit = hitMark(locationOf(e));
   const m = step().edits.marks[hit];
   if (m?.kind === 'text') beginText(m.points, hit);
@@ -1745,12 +2051,15 @@ function interruptGesture() {
   if (!gesture) return;
   // An interruption has no reliable end coordinates. Keep the last displayed
   // transform, but don't create a new annotation from an unfinished stroke.
-  if (gesture.kind === 'resize' || gesture.kind === 'move') finishGesture();
+  if (['resize', 'move', 'group'].includes(gesture.kind)) finishGesture();
   else clearGesture();
 }
 function finishGesture(e) {
   if (e && e.type !== 'lostpointercapture') updateDrag(e);
-  const { kind, start, end, point, size, id, draft, original, points, editOnClick } = detachGesture();
+  const g = detachGesture();
+  if (g.kind === 'marquee') return finishMarquee(g);
+  if (g.kind === 'group') return finishGroup(g);
+  const { kind, start, end, point, size, id, draft, original, points, editOnClick } = g;
   if (kind === 'move' || kind === 'resize') {
     if (id !== RING) {
       if (draft && JSON.stringify(draft) !== JSON.stringify(original))
@@ -1777,7 +2086,7 @@ function finishGesture(e) {
   const width = rect[2] - rect[0],
     height = rect[3] - rect[1];
   if (kind === 'crop') {
-    if (Math.min(width, height) < Math.ceil(40 * geometry[active].scale)) {
+    if (Math.min(width, height) < Math.ceil(40 * geo(step()).scale)) {
       draw();
       return message('裁剪区域太小，请扩大选区');
     }
@@ -1796,6 +2105,8 @@ function finishGesture(e) {
 $('#applyCrop').onclick = () => {
   const [l, t, r, b] = crop;
   const recenter = !contains(crop, step().point);
+  if (recenter && step().edits.ringLocked)
+    return message('点击圈已锁定，请保留点击位置，或取消裁剪后解锁点击圈');
   change(() => {
     step().edits.crop = crop;
     if (recenter) step().point = [Math.floor((l + r) / 2), Math.floor((t + b) / 2)];
@@ -1808,7 +2119,58 @@ $('#cancelCrop').onclick = clearGesture;
 // The server returns the same escaped section markup and Markdown used in export.
 // The shadow root isolates the document stylesheet from the editing controls.
 let proofController;
-function scheduleDocument(immediate = false) {
+const pdfObserver = new IntersectionObserver(
+  (entries) => {
+    for (const { target, isIntersecting } of entries) {
+      if (!target.isConnected) continue;
+      if (isIntersecting) {
+        if (!target.hasAttribute('src')) target.src = target.dataset.page;
+      } else if (target.parentElement.parentElement.childElementCount > 12) {
+        target.removeAttribute('src');
+      }
+    }
+  },
+  { root: $('#paper'), rootMargin: '120px 0px' },
+);
+function drawPdf(data, followStep) {
+  const pages = $('#pdfPages');
+  const paper = $('#paper');
+  const fragment = document.createDocumentFragment();
+  const target = followStep && index() > 0 ? data.starts[index()] : 1;
+  const scrollToStep = () => {
+    paper.scrollTop = pages.children[target - 1].offsetTop - pages.firstChild.offsetTop;
+  };
+  if (pages.dataset.proof === data.pdf && pages.firstElementChild) {
+    if (followStep) scrollToStep();
+    return;
+  }
+  pdfObserver.disconnect();
+  pages.dataset.proof = data.pdf;
+  for (let n = 1; n <= data.count; n++) {
+    const figure = document.createElement('figure');
+    const image = new Image();
+    const caption = document.createElement('figcaption');
+    image.alt = 'PDF 第 ' + n + ' 页';
+    image.decoding = 'async';
+    image.onload = () => {
+      caption.textContent = n + ' / ' + data.count;
+    };
+    image.onerror = () => {
+      if (image.hasAttribute('src')) caption.textContent = '页面加载失败，请重新打开 PDF 预览';
+    };
+    image.dataset.page = 'pdf.' + data.pdf + '.' + n;
+    if (followStep && n === target) image.src = image.dataset.page;
+    pdfObserver.observe(image);
+    caption.textContent = n + ' / ' + data.count;
+    figure.append(image, caption);
+    fragment.append(figure);
+  }
+  const old = paper.scrollTop;
+  pages.replaceChildren(fragment);
+  if (followStep) scrollToStep();
+  else paper.scrollTop = old;
+}
+function scheduleDocument(immediate = false, followStep = immediate) {
   const token = ++previewToken;
   clearTimeout(previewTimer);
   proofController?.abort();
@@ -1816,22 +2178,28 @@ function scheduleDocument(immediate = false) {
     async () => {
       if (!preview) return;
       proofController = new AbortController();
+      if (format === 'pdf' && !$('#pdfPages figure'))
+        $('#pdfPages').textContent = '正在生成 PDF 预览…';
       try {
-        const r = await post('document', doc, proofController.signal);
+        const r = await post('document', { ...doc, previewFormat: format }, proofController.signal);
         const data = await r.json();
         if (token !== previewToken || !preview) return;
-        $('#markdown').textContent = data.markdown;
-        if (format === 'markdown') return;
+        if (format === 'pdf') {
+          discard(proof);
+          proof.replaceChildren();
+          drawPdf(data, followStep);
+          return;
+        }
         const was = $('#paper').scrollTop;
         const style = document.createElement('style');
         style.textContent =
-          data.style.replace(':root', ':host').replace('body {', '.guide-body {') +
-          ' img:not([src]){width:100%;visibility:hidden}';
+          data.style.replace(':root', ':host').replace(/^body \{/m, '.guide-body {') +
+          ' img[data-number]:not([src]){width:100%;height:auto;visibility:hidden}';
         const root = document.createElement('div');
-        root.className = 'guide-body';
+        root.className = format === 'markdown' ? 'readme-body' : 'guide-body';
         root.innerHTML = data.html;
-        const old = proof.querySelectorAll('img');
-        root.querySelectorAll('img').forEach((img, i) => {
+        const old = proof.querySelectorAll('img[data-number]');
+        root.querySelectorAll('img[data-number]').forEach((img, i) => {
           const prev = old[i];
           if (
             prev &&
@@ -1844,30 +2212,42 @@ function scheduleDocument(immediate = false) {
         });
         discard(proof);
         proof.replaceChildren(style, root);
-        proof.querySelectorAll('img').forEach((img) => {
+        proof.querySelectorAll('img[data-number]').forEach((img) => {
           const n = Number(img.dataset.number);
           const s = doc.steps[n - 1],
             box = bounds(s),
-            scale = geometry[s.id].scale;
+            scale = geo(s).scale;
           const focus = img.dataset.view === 'focus';
           const width = box[2] - box[0],
             height = box[3] - box[1];
-          img.width = focus ? Math.min(width, Math.round(scale * 480)) : width;
-          img.height = focus ? Math.min(height, Math.round(scale * 270)) : height;
-          img.style.aspectRatio = img.getAttribute('width') + '/' + img.getAttribute('height');
+          const originalWidth = focus ? Math.min(width, Math.round(scale * 480)) : width;
+          const originalHeight = focus ? Math.min(height, Math.round(scale * 270)) : height;
+          // img.width reads the current CSS layout, which can already be scaled
+          // down to the column. Derive both hints from the same source pixels.
+          const targetWidth = Math.min(imageOptions().width || originalWidth, originalWidth);
+          img.width = targetWidth;
+          img.height = Math.max(1, Math.round((originalHeight * targetWidth) / originalWidth));
           if (requests.has(img)) paint(img, doc.steps[n - 1], n, img.dataset.view);
           else lazy.observe(img);
         });
         $('#paper').scrollTop = was;
-        if (immediate) {
-          const section = proof.querySelectorAll('section')[index()];
+        if (followStep) {
+          const section =
+            format === 'markdown'
+              ? root.querySelector('[data-step="' + (index() + 1) + '"]')
+              : root.querySelectorAll('section')[index()];
           if (section && index() > 0)
             $('#paper').scrollTop +=
               section.getBoundingClientRect().top - $('#paper').getBoundingClientRect().top;
           else $('#paper').scrollTop = 0;
         }
+        if (format === 'html') connectGuide(root, $('#paper'), proofController.signal);
       } catch (err) {
-        if (err.name !== 'AbortError') message(err.message, true);
+        if (err.name !== 'AbortError' && token === previewToken) {
+          if (format === 'pdf')
+            $('#pdfPages').textContent = '无法生成 PDF 预览，请检查步骤和图片。';
+          message(err.message, true);
+        }
       }
     },
     immediate ? 0 : 180,
@@ -1897,6 +2277,8 @@ function togglePreview() {
     proofController?.abort();
     discard(proof);
     proof.replaceChildren();
+    pdfObserver.disconnect();
+    $('#pdfPages').replaceChildren();
   }
   refresh();
 }
@@ -1904,10 +2286,13 @@ $('#preview').onclick = togglePreview;
 $$('[data-format]').forEach(
   (b) =>
     (b.onclick = () => {
+      if (format === b.dataset.format && $('#pdfPages figure')) return;
+      pdfObserver.disconnect();
       format = b.dataset.format;
       $$('[data-format]').forEach((el) => el.setAttribute('aria-pressed', el === b));
-      $('#html').hidden = format !== 'html';
-      $('#markdown').hidden = format !== 'markdown';
+      $('#html').hidden = format === 'pdf';
+      $('#pdfPages').hidden = format !== 'pdf';
+      $('#pdfPages').replaceChildren();
       scheduleDocument(true);
     }),
 );
@@ -1925,7 +2310,7 @@ function offsetMark(id, dx, dy, duplicate = false) {
       startBox = markBox(id);
     if (!startBox) return;
     if (duplicate) {
-      const offset = Math.round(16 * geometry[active].scale);
+      const offset = Math.round(16 * geo(step()).scale);
       dx = startBox[2] + offset > r ? -offset : offset;
       dy = startBox[3] + offset > b ? -offset : offset;
     }
@@ -1938,10 +2323,11 @@ function offsetMark(id, dx, dy, duplicate = false) {
   selectMark(id);
 }
 document.addEventListener('keydown', (e) => {
-  if (!doc || busy || e.isComposing || writing) return;
+  if (!doc || busy || e.isComposing || writing || $('dialog[open]')) return;
   if (e.key === 'Escape') {
     if (preview) togglePreview();
     else if (crop || gesture) selectTool('move');
+    else if (multi.size) selectMark(null);
     else if ($('#workspace').classList.contains('expanded')) expandEditor(false);
     else if (batch) $('#batch').click();
     else selectTool('move');
@@ -1955,7 +2341,12 @@ document.addEventListener('keydown', (e) => {
     else historyChange(past, future);
     return;
   }
-  if (e.target.matches('input,textarea,[contenteditable]') || gesture || crop) return;
+  if (e.target.matches('input,textarea,select,[contenteditable]') || gesture || crop) return;
+  if (!preview && multi.size && !mod && !e.altKey && ['delete', 'backspace'].includes(key)) {
+    e.preventDefault();
+    removeLayers(new Set(multi));
+    return;
+  }
   if (!preview && selected !== null && !e.altKey) {
     if (mod && key === 'd' && !e.shiftKey) {
       e.preventDefault();
@@ -1968,8 +2359,20 @@ document.addEventListener('keydown', (e) => {
       return;
     }
   }
-  if (mod) return;
-  if (key === 'f' && !preview && !e.altKey && !e.repeat) {
+  if (mod || !step()) return;
+  if (
+    !isNote(step()) &&
+    !preview &&
+    !e.altKey &&
+    !e.shiftKey &&
+    !e.repeat &&
+    Object.hasOwn(toolKeys, key)
+  ) {
+    e.preventDefault();
+    selectTool(toolKeys[key]);
+    return;
+  }
+  if (key === 'f' && !isNote(step()) && !preview && !e.altKey && !e.repeat) {
     e.preventDefault();
     $('#expand').click();
     return;
@@ -1979,14 +2382,17 @@ document.addEventListener('keydown', (e) => {
   e.preventDefault();
   const to = index() + delta;
   if (e.altKey) move(active, to);
-  else if (selected !== null && !preview) {
+  else if ((selected !== null || multi.size) && !preview) {
     const pixels = delta * (e.shiftKey ? 10 : 1);
     const horizontal = e.key === 'ArrowLeft' || e.key === 'ArrowRight';
-    offsetMark(selected, horizontal ? pixels : 0, horizontal ? 0 : pixels);
+    if (multi.size) {
+      const g = groupDrag();
+      moveGroup(g, horizontal ? pixels : 0, horizontal ? 0 : pixels);
+      finishGroup(g);
+    } else offsetMark(selected, horizontal ? pixels : 0, horizontal ? 0 : pixels);
   } else if (doc.steps[to]) choose(doc.steps[to].id);
 });
-$('#save').onclick = async () => {
-  if (crop || gesture) return message('请先完成或取消当前操作');
+async function exportTemporary() {
   busy = true;
   historyButtons();
   $('#workspace').inert = true;
@@ -1994,16 +2400,23 @@ $('#save').onclick = async () => {
   $('#save').disabled = true;
   $('#save span').textContent = '正在导出…';
   try {
-    const r = await post('export', doc);
-    const result = await r.json();
+    const result = await runExport({
+      ...doc,
+      output: $('#destination').value,
+      reveal: $('#autoReveal').checked,
+    });
     ++previewToken;
     clearTimeout(previewTimer);
     proofController?.abort();
+    pdfObserver.disconnect();
     lazy.disconnect();
     for (const img of requests.keys()) release(img);
     $('main').remove();
     $('header').remove();
     $('#done code').textContent = result.output;
+    $('#done p').textContent =
+      result.files.map((f) => f.name + ' (' + bytes(f.size) + ')').join(' · ') + ' 已保存至';
+    if (result.warning) $('#done p:last-child').textContent = result.warning;
     $('#done').hidden = false;
     $('#notice').hidden = true;
     past.length = future.length = 0;
@@ -2017,16 +2430,17 @@ $('#save').onclick = async () => {
     $('#save span').textContent = '保存并导出';
     message('导出失败：' + err.message, true);
   }
-};
+}
 async function init() {
   const response = await fetch('data');
-  if (!response.ok) throw Error('无法连接本地服务');
+  if (!response.ok)
+    throw Error((await response.json().catch(() => ({}))).error || '无法连接本地服务');
   const data = await response.json();
   // Older local servers used to load this script directly from disk.
   const supported = data.markKinds ?? ['mask', 'rect', 'arrow', 'text'];
   const unavailable = [];
   for (const [kind, name] of Object.entries(labels)) {
-    if (supported.includes(kind)) continue;
+    if (kind === 'lens' || supported.includes(kind)) continue;
     const button = document.querySelector('[data-tool="' + kind + '"]');
     button.disabled = true;
     button.title = '当前录制进程不支持' + name + '，下次启动录制时可用';
@@ -2038,25 +2452,45 @@ async function init() {
       true,
     );
   }
+  setupWorkspace();
   geometry = data.geometry;
+  Object.assign(defaults, data.drawing);
   initStyles(data);
   doc = {
     title: data.title,
     steps: data.windows.map((window, id) => ({
       id,
       window,
-      title: '',
+      title: data.suggestions?.[id] || '',
       description: '',
-      view: data.view,
+      view: data.view ?? 'full',
       point: geometry[id].point.slice(),
       edits: { crop: null, marks: [], ring: 100 },
     })),
   };
   active = 0;
+  if (data.project) {
+    setupProject(data);
+    $('#startSteps').onclick = () => openInsert(0);
+  } else {
+    // Temporary sessions have no import tools. Keep a recovery path after a reload.
+    const originals = structuredClone(doc.steps);
+    $('#startSteps').textContent = '恢复原始录制步骤';
+    $('#startSteps').onclick = () =>
+      change(() => {
+        doc.steps = structuredClone(originals);
+        active = doc.steps[0].id;
+      }, true);
+  }
   initDraft(data);
+  setupPublishing(data.output);
   selectTool('move');
   $('#workspace').inert = false;
-  $('#save').disabled = $('#preview').disabled = false;
   refresh();
 }
 init().catch((err) => message('载入失败：' + err.message, true));
+
+function defaultsForDrawing(values) {
+  Object.assign(defaults,{color:values.color,stroke:values.stroke});
+  if(doc) syncStyles();
+}

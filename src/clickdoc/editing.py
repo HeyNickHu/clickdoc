@@ -11,7 +11,7 @@ from .annotator import COLORS, LIGHT, RED, annotate_click
 Box = tuple[int, int, int, int]
 MASK = "#171c1b"
 STROKES = (2, 3, 4, 6, 9)
-MARK_KINDS = ("mask", "rect", "ellipse", "arrow", "text", "brush")
+MARK_KINDS = ("mask", "rect", "ellipse", "arrow", "text", "brush", "lens")
 
 
 @dataclass(frozen=True)
@@ -22,6 +22,9 @@ class Mark:
     size: int = 100  # Text size or brush width, in percent.
     color: str = RED
     stroke: int = 3
+    hidden: bool = False
+    locked: bool = False
+    source: Box | None = None
 
 
 @dataclass(frozen=True)
@@ -30,6 +33,17 @@ class Edits:
     marks: tuple[Mark, ...] = ()
     ring: int = 100  # Percentage of the default radius. Zero hides the ring and badge.
     ring_color: str = RED
+    ring_hidden: bool = False
+    ring_locked: bool = False
+    # Older recipes put all masks above other marks, then the ring.
+    ring_index: int | None = None
+
+
+def _flag(item, key):
+    value = item.get(key, False)
+    if type(value) is not bool:
+        raise ValueError("无效的图层状态")
+    return value
 
 
 def parse_edits(data: dict, size: tuple[int, int]) -> Edits:
@@ -88,14 +102,37 @@ def parse_edits(data: dict, size: tuple[int, int]) -> Edits:
         stroke = item.get("stroke", 4 if kind == "brush" else 3)
         if color not in COLORS or type(stroke) is not int or stroke not in STROKES:
             raise ValueError("标注颜色或线宽无效")
-        marks.append(Mark(kind, points, text, size, color, stroke))
+        marks.append(
+            Mark(
+                kind,
+                points,
+                text,
+                size,
+                color,
+                stroke,
+                _flag(item, "hidden"),
+                _flag(item, "locked"),
+                coordinates(item.get("source")) if kind == "lens" else None,
+            )
+        )
     ring = data.get("ring", 100)
     if type(ring) is not int or (ring != 0 and not 50 <= ring <= 300):
         raise ValueError("无效的红圈大小")
     ring_color = data.get("ringColor", RED)
     if ring_color not in COLORS:
         raise ValueError("点击圈颜色无效")
-    return Edits(crop, tuple(marks), ring, ring_color)
+    index = data.get("ringIndex")
+    if index is not None and (type(index) is not int or not 0 <= index <= len(marks)):
+        raise ValueError("无效的图层顺序")
+    return Edits(
+        crop,
+        tuple(marks),
+        ring,
+        ring_color,
+        _flag(data, "ringHidden"),
+        _flag(data, "ringLocked"),
+        index,
+    )
 
 
 @lru_cache(maxsize=10)
@@ -120,11 +157,41 @@ def _paint(
     marks: tuple[Mark, ...],
     scale: float,
     label_boxes: dict[int, Box] | None,
+    order: list[int],
+    lens_base: Image.Image | None,
 ):
     draw = ImageDraw.Draw(image)
-    for i, mark in enumerate(marks):
+    for i in order:
+        mark = marks[i]
+        # Mask visibility is an editor-only preference. Never reveal original pixels.
+        if mark.kind == "mask":
+            image.paste(MASK, mark.points)
+            continue
+        if mark.hidden:
+            continue
         stroke = max(2, round(mark.stroke * scale))
-        if mark.kind == "text":
+        if mark.kind == "lens":
+            a, b, c, d = mark.source
+            x, y, u, v = mark.points
+            ratio = min((u - x) / (c - a), (v - y) / (d - b))
+            w, h = max(1, round((c - a) * ratio)), max(1, round((d - b) * ratio))
+            left, top = x + (u - x - w) // 2, y + (v - y - h) // 2
+            # Start the leader at the frame, leaving the original detail readable.
+            cx, cy = (a + c) / 2, (b + d) / 2
+            dx, dy = (x + u) / 2 - cx, (y + v) / 2 - cy
+            fraction = 1 / max(1, abs(2 * dx / (c - a)), abs(2 * dy / (d - b)))
+            draw.line(
+                (cx + dx * fraction, cy + dy * fraction, cx + dx, cy + dy),
+                fill=mark.color,
+                width=stroke,
+            )
+            draw.rectangle((a, b, c - 1, d - 1), outline=mark.color, width=stroke)
+            tile = lens_base.crop(mark.source).resize((w, h), Image.Resampling.LANCZOS)
+            image.paste(tile, (left, top))
+            draw.rectangle(
+                (left, top, left + w - 1, top + h - 1), outline=mark.color, width=stroke
+            )
+        elif mark.kind == "text":
             font = _label_font(max(6, round(max(12, 18 * scale) * mark.size / 100)))
             pad = max(1, round(6 * scale * mark.size / 100))
             box = draw.multiline_textbbox((0, 0), mark.text, font)
@@ -170,10 +237,15 @@ def _paint(
             draw.polygon(
                 [(u, v), (a - r * dy, b + r * dx), (a + r * dy, b - r * dx)], fill=mark.color
             )
-    # Paint solid masks over all user annotations before deriving either output.
-    for mark in marks:
-        if mark.kind == "mask":
-            image.paste(MASK, mark.points)
+
+
+def viewport_size(size, crop, scale, focus):
+    if crop:
+        left, top, right, bottom = crop
+        size = right - left, bottom - top
+    if focus:
+        return min(size[0], round(480 * scale)), min(size[1], round(270 * scale))
+    return size
 
 
 def render(
@@ -188,27 +260,48 @@ def render(
 ) -> Image.Image:
     image = source.convert("RGB")
     image.info.clear()
-    if edits.marks:
-        _paint(image, edits.marks, scale, label_boxes)
-    if edits.crop:
-        left, top, _, _ = edits.crop
-        image = image.crop(edits.crop)
-        x, y = x - left, y - top
+    left, top, right, bottom = edits.crop or (0, 0, image.width, image.height)
+    lens_base = None
+    if any(m.kind == "lens" and not m.hidden for m in edits.marks):
+        # Never magnify pixels outside the user's crop or behind a mask,
+        # including hidden masks and masks higher in the layer stack.
+        lens_base = Image.new("RGB", image.size, MASK)
+        lens_base.paste(image.crop((left, top, right, bottom)), (left, top))
+        for mark in edits.marks:
+            if mark.kind == "mask":
+                lens_base.paste(MASK, mark.points)
     if focus:
-        width = min(image.width, round(480 * scale))
-        height = min(image.height, round(270 * scale))
-        left = max(0, min(round(x - width / 2), image.width - width))
-        top = max(0, min(round(y - height / 2), image.height - height))
-        image = image.crop((left, top, left + width, top + height))
-        x, y = x - left, y - top
-    if number is None or not edits.ring:
-        return image
-    return annotate_click(
-        image,
-        x,
-        y,
-        step_num=number,
-        scale=scale,
-        ring_percent=edits.ring,
-        color=edits.ring_color,
-    )
+        width, height = viewport_size(image.size, edits.crop, scale, focus)
+        left = min(max(left, left + round(x - left - width / 2)), right - width)
+        top = min(max(top, top + round(y - top - height / 2)), bottom - height)
+        right, bottom = left + width, top + height
+    area = left, top, right, bottom
+    full = area == (0, 0, *image.size)
+    order = list(range(len(edits.marks)))
+    split = edits.ring_index
+    if split is None:
+        order.sort(key=lambda i: edits.marks[i].kind == "mask")
+        split = len(order)
+    if split:
+        _paint(image, edits.marks, scale, label_boxes, order[:split], lens_base)
+    if number is not None and edits.ring and not edits.ring_hidden:
+        ring = annotate_click(
+            image if full else image.crop(area),
+            x - left,
+            y - top,
+            step_num=number,
+            scale=scale,
+            ring_percent=edits.ring,
+            color=edits.ring_color,
+        )
+        if split == len(order):
+            return ring
+        if full:
+            image = ring
+        else:
+            image.paste(ring, area)
+        del ring
+    # Draw in original coordinates even for a cropped or focused viewport.
+    if split < len(order):
+        _paint(image, edits.marks, scale, label_boxes, order[split:], lens_base)
+    return image if full else image.crop(area)

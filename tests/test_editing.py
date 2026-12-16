@@ -249,3 +249,44 @@ def test_invalid_mark_style(bad):
 def test_invalid_ring_color():
     with pytest.raises(ValueError):
         parse_edits({"ringColor": "transparent"}, (320, 180))
+
+
+def test_layer_order_and_visibility(captures):
+    mask = {"kind": "mask", "points": [80, 30, 200, 150], "hidden": True}
+    stroke = {"kind": "brush", "points": [20, 90, 224, 90], "color": "#2563eb", "locked": True}
+
+    def paint(index, hidden=False, ring_hidden=False):
+        edits = parse_edits(
+            {
+                "marks": [mask, dict(stroke, hidden=hidden)],
+                "ringIndex": index,
+                "ringHidden": ring_hidden,
+                "crop": [10, 10, 280, 170],
+            },
+            (320, 180),
+        )
+        return replace(captures[1], edits=edits).render(1, focus=True)
+
+    assert paint(0).getpixel((112, 80)) == ImageColor.getrgb("#2563eb")
+    assert paint(0, True).getpixel((112, 80)) == ImageColor.getrgb(MASK)
+    red, green, blue = paint(2, True).getpixel((112, 80))
+    assert red > 200 and max(green, blue) < 90  # Antialiased ring.
+    assert paint(2, True, True).getpixel((112, 80)) == ImageColor.getrgb(MASK)
+    assert paint(1, True).getpixel((40, 80)) == ImageColor.getrgb("green")
+
+
+@pytest.mark.parametrize(
+    "invalid",
+    [
+        {"ringHidden": 1},
+        {"ringLocked": "yes"},
+        {"ringIndex": True},
+        {"ringIndex": -1},
+        {"ringIndex": 1},
+        {"marks": [{"kind": "rect", "points": [1, 1, 3, 3], "locked": []}]},
+        {"marks": [{"kind": "mask", "points": [1, 1, 3, 3], "hidden": "false"}]},
+    ],
+)
+def test_invalid_layer_options(invalid):
+    with pytest.raises(ValueError):
+        parse_edits(invalid, (10, 10))

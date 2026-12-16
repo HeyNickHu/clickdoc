@@ -6,7 +6,17 @@
     <title>指南编辑器 · clickdoc</title>
     <link rel="icon" href="data:," />
     <link rel="stylesheet" href="editor.css" />
+    <link rel="stylesheet" href="projects.css" />
+    <link rel="stylesheet" href="workspace.css" />
+    <script src="workspace.js" defer></script>
+    <script src="recording.js" defer></script>
+    <script src="projects.js" defer></script>
+    <link rel="stylesheet" href="publishing.css" />
+    <script src="guide.js" defer></script>
+    <script src="publishing.js" defer></script>
     <script src="editor.js" defer></script>
+    <link rel="stylesheet" href="appearance.css" />
+    <script src="appearance.js"></script>
   </head>
   <body>
     <header>
@@ -16,16 +26,23 @@
           <circle cx="15" cy="15" r="5" stroke="#ed2436" stroke-width="2.5" />
           <path d="M15 15l18 7-7 2 5 7-4 2-5-7-3 6z" fill="currentColor" stroke="white" /></svg
         >clickdoc
+        <button id="home" hidden title="返回项目库" aria-label="返回项目库">
+          <svg viewBox="0 0 24 24">
+            <path d="M3 4h7v7H3zM14 4h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z" />
+          </svg>
+        </button>
       </div>
       <label class="guide"
         ><input id="title" aria-label="指南标题" placeholder="操作指南" autocomplete="off" /><i
           data-icon="pen"
+          aria-hidden="true"
         ></i
       ></label>
       <div class="actions">
         <button id="draftStatus" hidden title="草稿保存在本机内存中，请保持终端运行">
           <i data-icon="check"></i><span role="status">自动保存</span>
         </button>
+        <div class="appearance"></div>
         <button id="undo" title="撤销 (⌘ / Ctrl Z)" aria-label="撤销" disabled>
           <i data-icon="undo"></i>
         </button>
@@ -44,22 +61,27 @@
     <main id="workspace" inert>
       <aside id="rail">
         <div class="row heading">
-          <h2>步骤 <b id="count"></b></h2>
+          <h2 aria-live="polite">共 <b id="count"></b> 步</h2>
+          <button id="insert" class="link" hidden title="添加步骤">
+            <i data-icon="plus"></i>添加
+          </button>
+          <button id="recordMore" class="link" hidden title="在当前步骤后补录">
+            <i data-icon="target"></i>补录
+          </button>
           <button class="link" id="batch">多选</button>
         </div>
         <div id="list" aria-label="步骤列表"></div>
-        <div id="order" class="row foot">
-          <span>拖动排序</span>
-          <div class="row">
-            <button id="up" aria-label="上移步骤" title="上移步骤"><i data-icon="up"></i></button
-            ><button id="down" aria-label="下移步骤" title="下移步骤"><i data-icon="down"></i></button>
-          </div>
-        </div>
         <div id="bulk" class="row foot" hidden>
           <button class="link" id="all">全选</button
           ><button id="deleteMany" class="danger" disabled>删除所选</button>
         </div>
       </aside>
+      <section id="emptySteps" hidden>
+        <i data-icon="plus"></i>
+        <h2>还没有步骤</h2>
+        <p>补录操作、导入截图，或先写一段说明。</p>
+        <button class="primary" id="startSteps"><i data-icon="plus"></i>添加步骤</button>
+      </section>
       <section id="studio">
         <nav id="tools" aria-label="图片工具">
           <button data-tool="move"><i data-icon="move"></i>选择</button>
@@ -81,7 +103,7 @@
           <div id="surface">
             <div id="picture" hidden>
               <img id="base" alt="当前步骤截图" draggable="false" />
-              <svg id="artwork" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"></svg>
+              <div id="artwork" aria-hidden="true"></div>
               <div id="textLayer" aria-hidden="true"></div>
               <svg id="overlay" xmlns="http://www.w3.org/2000/svg" aria-label="截图标注画布"></svg>
               <div id="selection" hidden>
@@ -122,65 +144,310 @@
           </div>
         </div>
       </section>
+      <section id="note" hidden>
+        <div>
+          <small></small>
+          <h2></h2>
+          <p></p>
+        </div>
+      </section>
       <section id="proof" hidden>
         <nav>
           <button data-format="html" aria-pressed="true">guide.html</button
-          ><button data-format="markdown">README.md</button>
+          ><button data-format="markdown" aria-pressed="false">README.md</button>
+          <button data-format="pdf" aria-pressed="false">guide.pdf</button>
         </nav>
         <div id="paper">
           <div id="html"></div>
-          <pre id="markdown" hidden></pre>
+          <div id="pdfPages" hidden aria-label="PDF 预览"></div>
         </div>
       </section>
       <aside id="properties">
         <div class="row heading">
-          <h2>步骤详情</h2>
+          <div class="propertyTabs" role="group" aria-label="侧栏内容">
+            <button id="detailsTitle" aria-controls="details" aria-pressed="true">步骤详情</button>
+            <button id="designToggle" aria-controls="design" aria-pressed="false">文档样式</button>
+          </div>
           <span id="position"></span>
         </div>
-        <div class="fields">
+        <div id="design" class="fields" hidden>
+          <h3>阅读模板</h3>
+          <div id="themes" role="group" aria-label="阅读模板">
+            <button data-template="minimal"><i>Aa</i>极简</button>
+            <button data-template="professional"><i>Aa</i>专业</button>
+            <button data-template="dark"><i>Aa</i>深色</button>
+          </div>
+          <div class="row accentRow">
+            <label for="accent">主题色</label
+            ><input id="accent" type="color" data-doc="accent" /><button
+              class="link"
+              id="autoColor"
+            >
+              默认
+            </button>
+          </div>
+          <h3>封面</h3>
+          <label
+            >封面标题<input data-doc="coverTitle" maxlength="240" placeholder="默认使用指南标题"
+          /></label>
+          <div class="split">
+            <label
+              >对齐方式<select data-doc="align">
+                <option value="left">左对齐</option>
+                <option value="center">居中</option>
+                <option value="right">右对齐</option>
+              </select></label
+            >
+            <label
+              >背景色
+              <div class="row">
+                <input id="coverColor" type="color" data-doc="background" /><button
+                  class="link"
+                  id="resetCover"
+                >
+                  跟随模板
+                </button>
+              </div></label
+            >
+          </div>
+          <label
+            >副标题<input data-doc="subtitle" maxlength="240" placeholder="这份指南适合谁阅读？"
+          /></label>
+          <div class="split">
+            <label>作者<input data-doc="author" maxlength="240" placeholder="作者或团队" /></label>
+            <label>版本号<input data-doc="version" maxlength="240" placeholder="v1.0" /></label>
+          </div>
+          <label
+            >页脚<input data-doc="footer" maxlength="240" placeholder="版权说明或联系方式"
+          /></label>
+          <div class="artFile" data-art="logo">
+            <span>Logo</span
+            ><input type="file" hidden accept="image/png,image/jpeg,image/webp" /><button
+              class="link"
+            >
+              选择图片</button
+            ><button hidden>移除</button>
+          </div>
+          <div class="artFile" data-art="cover">
+            <span>封面</span
+            ><input type="file" hidden accept="image/png,image/jpeg,image/webp" /><button
+              class="link"
+            >
+              选择图片</button
+            ><button hidden>移除</button>
+          </div>
+          <small>封面与 Logo 随项目保存在本机。点击顶部「预览文档」查看效果。</small>
+          <div class="imageSettings"></div>
+        </div>
+        <div class="fields" id="details">
           <label for="name">步骤标题</label><input id="name" autocomplete="off" />
           <label for="desc">步骤说明</label
           ><textarea id="desc" rows="4" placeholder="补充操作要点或注意事项…"></textarea>
-          <label for="window">窗口名称</label
-          ><input id="window" placeholder="留空可隐藏" autocomplete="off" />
-          <fieldset>
-            <legend>导出画面</legend>
-            <div class="switch">
-              <button data-view="full">全图</button><button data-view="focus">特写</button
-              ><button data-view="both">全图 + 特写</button>
+          <div class="extras row">
+            <button id="addChapter" class="link" title="在本步骤前插入章节标题">＋ 章节标题</button>
+            <button id="addNotice" class="link">＋ 提示块</button>
+          </div>
+          <div id="chapterBox" hidden>
+            <div class="row">
+              <label for="chapter">从本步开始新章节</label
+              ><button aria-label="移除章节标题" data-icon="close"></button>
             </div>
-          </fieldset>
-          <div class="row subhead">
-            <h3>图片标注</h3>
-            <button id="restore" class="link" hidden>还原裁剪</button>
+            <input id="chapter" maxlength="240" placeholder="输入章节标题" />
           </div>
-          <div class="mark" id="ringRow">
-            <button class="locate" aria-label="定位点击圈">
-              <i class="dot" data-icon="target"></i><span>点击圈</span>
-            </button>
-            <button id="resetPoint" class="link">归位</button>
-            <button id="toggleRing" aria-label="移除点击圈"></button>
+          <div id="noticeBox" hidden>
+            <div class="row">
+              <select aria-label="提示类型" id="noticeType">
+                <option value="tip">提示</option>
+                <option value="note">注意</option>
+                <option value="warning">警告</option>
+                <option value="success">成功</option></select
+              ><button aria-label="移除提示块" data-icon="close"></button>
+            </div>
+            <textarea
+              id="noticeText"
+              rows="2"
+              maxlength="4000"
+              placeholder="填写补充信息"
+            ></textarea>
           </div>
-          <div class="row" id="ringControl">
-            <label for="ringSize">大小</label>
-            <input id="ringSize" type="range" min="50" max="300" step="5" aria-label="点击圈大小" />
-            <output for="ringSize" id="ringValue"></output>
+          <div id="imageFields">
+            <label for="window">窗口名称</label
+            ><input id="window" placeholder="留空可隐藏" autocomplete="off" />
+            <fieldset>
+              <legend>导出画面</legend>
+              <div class="switch">
+                <button data-view="full">全图</button><button data-view="focus">特写</button
+                ><button data-view="both">全图 + 特写</button>
+              </div>
+            </fieldset>
+            <div class="row subhead">
+              <h3>图片标注</h3>
+              <button id="multiDelete" class="danger" hidden></button>
+              <button id="batchMask" class="link" hidden>批量打码</button>
+              <button id="restore" class="link" hidden>还原裁剪</button>
+            </div>
+            <div id="layers">
+              <div class="mark" id="ringRow">
+                <button class="locate" aria-label="定位点击圈">
+                  <i class="dot" data-icon="target"></i><span>点击圈</span>
+                </button>
+                <button id="resetPoint" class="link">归位</button>
+                <button id="toggleRing" aria-label="移除点击圈"></button>
+              </div>
+              <div class="row" id="ringControl">
+                <label for="ringSize">大小</label>
+                <input
+                  id="ringSize"
+                  type="range"
+                  min="50"
+                  max="300"
+                  step="5"
+                  aria-label="点击圈大小"
+                />
+                <output for="ringSize" id="ringValue"></output>
+              </div>
+              <div id="marks"></div>
+            </div>
           </div>
-          <div id="marks"></div>
-          <div id="dimensions"></div>
+          <div class="stepActions" hidden>
+            <button class="outline" id="duplicate">复制步骤</button>
+            <button class="outline" id="replace">替换截图</button>
+          </div>
         </div>
         <div class="foot">
           <button id="delete" class="danger"><i data-icon="trash"></i>删除当前步骤</button>
         </div>
       </aside>
     </main>
+    <input type="file" id="images" multiple accept="image/png,image/jpeg,image/webp" hidden />
+    <dialog id="insertDialog">
+      <h2>添加步骤</h2>
+      <label
+        >插入位置
+        <select id="positionChoice"></select
+      ></label>
+      <div class="options">
+        <button id="additional"><i data-icon="target"></i>补录步骤</button>
+        <button id="import"><i data-icon="export"></i>导入图片</button>
+        <button id="pasteImage"><i data-icon="rect"></i>粘贴图片</button>
+        <button id="textStep"><i data-icon="text"></i>纯文字步骤</button>
+        <button id="clone"><i data-icon="plus"></i>复制当前步骤</button>
+      </div>
+      <p>支持 PNG、JPEG 和 WebP。也可以将图片拖入编辑器，或直接粘贴到当前步骤后。</p>
+      <div class="buttons"><button data-close>取消</button></div>
+    </dialog>
+    <template id="imageSettings">
+      <div class="split">
+        <label
+          >截图最大宽度<select name="width">
+            <option value="0">原图宽度</option>
+            <option value="2560">2560 px</option>
+            <option value="1920">1920 px</option>
+            <option value="1280">1280 px</option>
+            <option value="960">960 px</option>
+          </select></label
+        >
+        <label
+          >截图质量<select name="quality">
+            <option value="100">无损 PNG</option>
+            <option value="95">JPEG 95%</option>
+            <option value="85">JPEG 85%</option>
+            <option value="70">JPEG 70%</option>
+          </select></label
+        >
+      </div>
+    </template>
+    <dialog id="exportDialog">
+      <form>
+        <h2>导出文档</h2>
+        <div id="formats">
+          <label><input type="checkbox" value="markdown" />Markdown<small>含图片目录</small></label>
+          <label><input type="checkbox" value="html" />HTML<small>单文件离线阅读</small></label>
+          <label><input type="checkbox" value="pdf" />PDF<small>A4 自动分页</small></label>
+        </div>
+        <div class="imageSettings"></div>
+        <div id="destLabel" class="row">
+          <label for="chooseFolder">保存位置</label>
+          <button
+            type="button"
+            class="link"
+            id="editPath"
+            aria-expanded="false"
+            aria-controls="destination"
+          >
+            手动输入
+          </button>
+        </div>
+        <button id="chooseFolder" type="button">
+          <i data-icon="folder"></i>
+          <span><strong></strong><small><bdi dir="ltr"></bdi></small></span>
+          <span>选择文件夹…</span>
+        </button>
+        <input id="destination" aria-label="本机输出目录" autocomplete="off" hidden />
+        <p id="folderError" role="alert" hidden></p>
+        <label id="revealLabel" hidden
+          ><input id="autoReveal" type="checkbox" />导出完成后显示文件位置</label
+        >
+        <details id="checks">
+          <summary role="status">正在检查文档…</summary>
+          <div></div>
+        </details>
+        <p id="exportHint">仅导出所选格式，已有文档不会被覆盖。</p>
+        <div class="buttons">
+          <button id="cancelExport" type="button">取消</button
+          ><button class="primary" type="submit">确认导出</button>
+        </div>
+      </form>
+    </dialog>
+    <dialog id="replaceExport">
+      <form method="dialog">
+        <h2>此文件夹已有文档</h2>
+        <p></p>
+        <div class="exportPaths">
+          <small>上次位置</small><strong></strong><small>另存位置</small><strong></strong>
+        </div>
+        <div class="buttons">
+          <button value="cancel" autofocus>取消</button>
+          <button value="replace" class="danger">确认覆盖</button>
+          <button value="copy" class="primary">另存一份</button>
+        </div>
+      </form>
+    </dialog>
+    <dialog id="exportProgress">
+      <h2>正在导出</h2>
+      <progress max="1"></progress>
+      <p role="status">正在准备文档…</p>
+    </dialog>
+    <dialog id="exported">
+      <h2>指南已导出</h2>
+      <p></p>
+      <div id="fileList"></div>
+      <div class="buttons">
+        <button id="reveal">显示文件位置</button>
+        <button id="toLibrary">返回项目库</button>
+        <button class="primary" data-close>继续编辑</button>
+      </div>
+    </dialog>
     <div id="notice" role="status" hidden></div>
     <section id="done" hidden>
       <i data-icon="check"></i>
       <h1>指南已导出</h1>
-      <p>README.md、assets/ 和 guide.html 已保存至</p>
+      <p>已保存至</p>
       <code></code>
       <p>现在可以关闭此页。</p>
     </section>
+    <div role="menu" id="contextMenu" hidden></div>
+    <dialog id="maskDialog">
+      <form>
+        <h2>批量打码</h2>
+        <p id="maskInfo"></p>
+        <label><input type="checkbox" id="allTargets" /> 全选其他截图</label>
+        <div id="maskTargets"></div>
+        <p role="alert"></p>
+        <div class="buttons">
+          <button type="button">取消</button><button class="primary" type="submit">应用打码</button>
+        </div>
+      </form>
+    </dialog>
   </body>
 </html>

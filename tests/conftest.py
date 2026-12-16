@@ -12,3 +12,8 @@ def captures(tmp_path):
         Image.new("RGB", (320, 180), color).save(path)
         result.append(Capture(path, 140, 90, 1, f"窗口 <{i}> & 测试"))
     return result
+
+
+@pytest.fixture(autouse=True)
+def private_library(tmp_path_factory, monkeypatch):
+    monkeypatch.setenv("CLICKDOC_HOME", str(tmp_path_factory.mktemp("library")))

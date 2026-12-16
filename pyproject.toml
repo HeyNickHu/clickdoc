@@ -4,8 +4,8 @@ build-backend = "hatchling.build"
 
 [project]
 name = "clickdoc"
-version = "0.3.0"
-description = "Turn local window clicks into annotated Markdown and offline HTML guides"
+version = "0.5.0"
+description = "Turn local clicks into illustrated Markdown, offline HTML and PDF guides"
 readme = "README.md"
 requires-python = ">=3.10"
 license = "MIT"
@@ -13,9 +13,12 @@ license-files = ["LICENSE"]
 dependencies = [
     "typer>=0.12.5",
     "rich>=13",
+    "markdown-it-py>=3",
     "pynput>=1.8.1,<2",
     "mss>=10.2,<11",
     "Pillow>=10.1",
+    "reportlab>=4.2,<5",
+    "pypdfium2>=4.30,<6",
     "pyobjc-framework-Quartz>=10; sys_platform == 'darwin'",
     "pyobjc-framework-ApplicationServices>=10; sys_platform == 'darwin'",
     "python-xlib>=0.33; sys_platform == 'linux'",
@@ -27,11 +30,14 @@ clickdoc = "clickdoc.cli:app"
 [project.optional-dependencies]
 test = ["pytest>=8", "ruff>=0.9"]
 
+[tool.clickdoc]
+build = 5009
+
 [tool.hatch.build.targets.wheel]
 packages = ["src/clickdoc"]
 
 [tool.hatch.build.targets.sdist]
-include = ["/src/clickdoc", "/tests", "/.gitignore", "/README.md", "/LICENSE"]
+include = ["/src/clickdoc", "/tests", "/.gitignore", "/README.md", "/README.en.md", "/CHANGELOG.md", "/docs", "/packaging", "/LICENSE"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

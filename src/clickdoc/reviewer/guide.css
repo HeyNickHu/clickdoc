@@ -1,0 +1,456 @@
+:root {
+  margin: 0;
+  background: var(--paper, #fcfcf9);
+}
+body {
+  margin: 0;
+}
+body > .manual {
+  min-height: 100vh;
+}
+.manual {
+  --ink: #182823;
+  --dim: #5a6b64;
+  --paper: #fcfcf9;
+  --hair: #d6e0d9;
+  --panel: white;
+  color: var(--ink);
+  background: var(--paper);
+  font:
+    16px/1.75 'Avenir Next',
+    'PingFang SC',
+    'Microsoft YaHei',
+    sans-serif;
+  overflow-wrap: anywhere;
+  container-type: inline-size;
+  min-height: 100%;
+}
+.manual * {
+  box-sizing: border-box;
+}
+.manual.professional {
+  --ink: #152c48;
+  --dim: #536881;
+  --paper: #f0f4f9;
+  --hair: #d8e1ed;
+}
+.manual.dark {
+  --ink: #ecf3ef;
+  --dim: #a7b9bb;
+  --panel: #192529;
+  --paper: #101a1d;
+  --hair: #354748;
+  color-scheme: dark;
+}
+.layout {
+  max-width: 1520px;
+  margin: auto;
+  display: grid;
+  grid-template-columns: minmax(175px, 22%) minmax(0, 1fr);
+  gap: 5%;
+  padding: 0 5%;
+}
+.toc {
+  position: sticky;
+  top: 0;
+  max-height: 100vh;
+  overflow-y: auto;
+  align-self: start;
+  padding: 40px 0 30px;
+  font-size: 14px;
+  scrollbar-width: thin;
+}
+.toc strong {
+  display: block;
+  line-height: 1.4;
+  font-size: 16px;
+  margin: 0 0 20px;
+}
+.toc small,
+.kicker {
+  font:
+    600 12px/1.6 ui-monospace,
+    monospace;
+  letter-spacing: 0.09em;
+  color: var(--dim);
+}
+.toc small {
+  display: block;
+  margin-bottom: 10px;
+}
+.toc a {
+  display: flex;
+  gap: 10px;
+  color: var(--dim);
+  text-decoration: none;
+  border-left: 2px solid var(--hair);
+  padding: 6px 10px;
+  align-items: baseline;
+  line-height: 1.45;
+}
+.toc a:hover,
+.toc a[aria-current] {
+  background: color-mix(in srgb, var(--brand) 10%, transparent);
+  color: var(--ink);
+  border-color: var(--brand);
+}
+.toc a[aria-current] {
+  font-weight: 650;
+}
+.toc a span,
+b {
+  font:
+    600 0.88em ui-monospace,
+    monospace;
+  color: var(--brand);
+}
+.toc summary {
+  font-weight: 600;
+  cursor: pointer;
+  padding: 10px 0 5px;
+}
+main {
+  min-width: 0;
+  padding-bottom: 48px;
+}
+header {
+  position: relative;
+  padding: clamp(28px, 5cqw, 75px) 0 30px;
+  border-bottom: 3px solid var(--brand);
+}
+.logo {
+  display: block;
+  max-width: min(180px, 55%);
+  max-height: 64px;
+  margin-bottom: 24px;
+}
+.cover {
+  width: 100%;
+  height: auto;
+  display: block;
+  margin-top: 26px;
+  border-radius: 6px;
+}
+h1,
+h2,
+h3,
+p {
+  margin: 0;
+}
+h1,
+h2,
+h3 {
+  line-height: 1.32;
+  text-wrap: pretty;
+  letter-spacing: -0.025em;
+}
+h1 {
+  font-size: clamp(28px, 4.5cqw, 60px);
+  margin: 0.22em 0;
+}
+.minimal h1,
+.minimal h3 {
+  font-family: 'Iowan Old Style', Georgia, 'Songti SC', serif;
+}
+h2 {
+  font-size: clamp(19px, 2.35cqw, 30px);
+  display: flex;
+  gap: 0.7em;
+  align-items: baseline;
+}
+b {
+  font-size: 0.75em;
+  flex: none;
+}
+header p {
+  font-size: 1.14em;
+  color: var(--dim);
+}
+.byline,
+section small,
+footer,
+.detail {
+  color: var(--dim);
+  font-size: 14px;
+  display: block;
+  margin-top: 12px;
+}
+h3 {
+  font-size: clamp(22px, 2.9cqw, 37px);
+  margin: 38px 0 0;
+  border-left: 5px solid var(--brand);
+  padding-left: 0.55em;
+}
+section {
+  padding: 32px 0;
+  border-bottom: 1px solid var(--hair);
+  scroll-margin-top: 18px;
+}
+section p,
+.callout p {
+  white-space: pre-wrap;
+  margin-top: 12px;
+}
+.professional section,
+.professional header {
+  margin-top: 22px;
+  background: var(--panel);
+  border: 1px solid var(--hair);
+  padding: clamp(16px, 3cqw, 44px);
+  border-radius: 12px;
+}
+.professional header {
+  border-top: 5px solid var(--brand);
+}
+.professional b {
+  border-bottom: 3px solid var(--brand);
+  padding: 0 0 0.16em;
+}
+.dark header {
+  background: radial-gradient(
+    circle at top right,
+    color-mix(in srgb, var(--brand) 17%, transparent),
+    transparent 65%
+  );
+  padding-inline: 4%;
+}
+.dark b::before {
+  content: '/ ';
+  color: var(--dim);
+}
+.callout {
+  margin-top: 18px;
+  border-left: 4px solid var(--notice);
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--notice) 10%, var(--panel));
+  padding: 12px 17px;
+}
+.callout p {
+  margin: 3px 0 0;
+}
+.callout strong {
+  font-size: 0.9em;
+}
+.shot {
+  display: block;
+  width: 100%;
+  padding: 0;
+  margin: 16px 0 0;
+  border: 1px solid var(--hair);
+  border-radius: 8px;
+  background: transparent;
+  overflow: hidden;
+  cursor: zoom-in;
+}
+.shot:focus-visible {
+  outline: 3px solid var(--brand);
+  outline-offset: 3px;
+}
+.shot img {
+  display: block;
+  width: auto;
+  max-width: 100%;
+  height: auto;
+  margin: auto;
+}
+footer {
+  margin-top: 34px;
+  white-space: pre-wrap;
+}
+/* A top-layer dialog can use the whole window even inside the editor's preview column. */
+@media screen {
+  html:has(.viewer[open]) {
+    overflow: hidden;
+  }
+  .viewer[open] {
+    overflow: hidden;
+    position: fixed;
+    inset: 0;
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    gap: 12px;
+    box-sizing: border-box;
+    width: 100%;
+    height: 100%;
+    max-width: none;
+    max-height: none;
+    margin: 0;
+    border: 0;
+    padding: max(12px, env(safe-area-inset-top)) clamp(12px, 2vw, 30px)
+      max(18px, env(safe-area-inset-bottom));
+    background: transparent;
+    color: #fff;
+    font:
+      500 14px/1.4 -apple-system,
+      BlinkMacSystemFont,
+      'Segoe UI',
+      sans-serif;
+    color-scheme: dark;
+    user-select: none;
+    -webkit-user-select: none;
+    overscroll-behavior: contain;
+  }
+  .viewer::backdrop {
+    background: rgba(12, 13, 17, 0.91);
+    -webkit-backdrop-filter: blur(16px);
+    backdrop-filter: blur(16px);
+  }
+  .viewer .caption {
+    display: flex;
+    align-items: center;
+    gap: 18px;
+    justify-content: space-between;
+  }
+  .viewer .caption span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .viewer .viewport {
+    display: flex;
+    overflow: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: none;
+    touch-action: pinch-zoom;
+  }
+  .viewer .viewport::-webkit-scrollbar {
+    display: none;
+  }
+  .viewer img {
+    display: block;
+    flex: none;
+    margin: auto;
+    height: auto;
+    cursor: zoom-in;
+    -webkit-user-drag: none;
+  }
+  .viewer .pannable img {
+    cursor: grab;
+  }
+  .viewer .dragging img {
+    cursor: grabbing;
+  }
+  .viewer .controls,
+  .viewer .dismiss {
+    justify-self: center;
+    display: flex;
+    align-items: center;
+    border-radius: 30px;
+    color: white;
+    background: #303136;
+    box-shadow:
+      inset 0 0 0 1px #ffffff24,
+      0 3px 16px #0002;
+  }
+  .viewer .controls {
+    padding: 4px;
+    gap: 2px;
+  }
+  .viewer button {
+    display: grid;
+    place-items: center;
+    height: 36px;
+    min-width: 36px;
+    background: transparent;
+    border: none;
+    border-radius: 24px;
+    color: inherit;
+    cursor: pointer;
+    font: inherit;
+    padding: 0 8px;
+  }
+  .viewer button:hover:enabled {
+    background: #505158;
+  }
+  .viewer button:disabled {
+    opacity: 0.35;
+    cursor: default;
+  }
+  .viewer button:focus-visible {
+    outline: 2px solid #7fbdff;
+  }
+  .viewer svg {
+    width: 18px;
+    height: 18px;
+    fill: none;
+    stroke: currentColor;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    stroke-width: 1.9;
+  }
+  .viewer .percent {
+    min-width: 62px;
+    font-variant-numeric: tabular-nums;
+  }
+  .viewer .controls::after {
+    content: '';
+    width: 1px;
+    height: 17px;
+    margin: 0 4px;
+    background: #ffffff35;
+  }
+  .viewer .fit {
+    order: 1;
+  }
+}
+@container (max-width:680px) {
+  .layout {
+    display: block;
+    padding: 0 5%;
+  }
+  .toc {
+    position: static;
+    padding: 16px 0 10px;
+    max-height: 220px;
+    border-bottom: 1px solid var(--hair);
+  }
+  .toc strong {
+    display: none;
+  }
+  .toc small {
+    margin-bottom: 4px;
+  }
+  .toc a {
+    padding: 4px 9px;
+  }
+}
+@media print {
+  @page {
+    size: A4;
+    margin: 16mm;
+  }
+  .manual {
+    --ink: #162621 !important;
+    --dim: #455 !important;
+    --paper: white !important;
+    --panel: white !important;
+  }
+  .toc,
+  .viewer[open] {
+    display: none;
+  }
+  .layout {
+    display: block;
+    padding: 0;
+  }
+  section,
+  .shot,
+  .callout {
+    break-inside: avoid;
+  }
+  h3,
+  h2 {
+    break-after: avoid;
+  }
+  .shot img,
+  .cover {
+    max-height: 210mm;
+    object-fit: contain;
+  }
+}
+.align-center .logo {
+  margin-inline: auto;
+}
+.align-right .logo {
+  margin-left: auto;
+}

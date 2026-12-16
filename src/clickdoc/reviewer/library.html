@@ -1,0 +1,225 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>我的项目 · clickdoc</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="editor.css" />
+    <link rel="stylesheet" href="projects.css" />
+    <script defer src="recording.js"></script>
+    <script defer src="library.js"></script>
+    <link rel="stylesheet" href="appearance.css" />
+    <link rel="stylesheet" href="library.css" />
+    <script src="appearance.js"></script>
+  </head>
+  <body class="library">
+    <aside id="shelf" aria-label="项目导航">
+      <div class="brand">
+        <svg viewBox="0 0 36 36" aria-hidden="true">
+          <circle cx="15" cy="15" r="11.5" stroke="#ef334d" stroke-width="3" />
+          <circle cx="15" cy="15" r="5" stroke="#ef334d" stroke-width="3" />
+          <path d="M15 15l18 7-7 2 5 7-4 2-5-7-3 6z" fill="currentColor" stroke="white" /></svg
+        >clickdoc
+      </div>
+      <button class="primary" id="record">
+        <svg viewBox="0 0 24 24">
+          <circle cx="12" cy="12" r="9" />
+          <circle cx="12" cy="12" r="4.5" fill="currentColor" stroke="none" /></svg
+        >新建录制
+      </button>
+      <div class="shelfGroup" role="group" aria-label="项目库">
+        <h2>项目库</h2>
+        <button id="allProjects" aria-pressed="true">
+          <svg viewBox="0 0 24 24">
+            <rect x="3" y="3" width="7" height="7" rx="1.5" />
+            <rect x="14" y="3" width="7" height="7" rx="1.5" />
+            <rect x="3" y="14" width="7" height="7" rx="1.5" />
+            <rect x="14" y="14" width="7" height="7" rx="1.5" /></svg
+          >我的项目
+        </button>
+        <button id="draftProjects" aria-pressed="false">
+          <svg viewBox="0 0 24 24">
+            <path
+              d="M12 4H5a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h13a2 2 0 0 0 2-2v-7M9 12 18 3a2.2 2.2 0 0 1 3 3l-9 9-4 1z"
+            /></svg
+          >草稿
+        </button>
+        <button id="publishedProjects" aria-pressed="false">
+          <svg viewBox="0 0 24 24">
+            <path
+              d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8l-6-6v6h6M8 14l3 3 5-6"
+            /></svg
+          >已导出
+        </button>
+        <button id="trash" aria-pressed="false">
+          <svg viewBox="0 0 24 24">
+            <path d="M3 6h18m-12 0V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7" /></svg
+          >回收站
+        </button>
+      </div>
+      <div class="shelfGroup" role="group" aria-label="新建与导入">
+        <h2>快速操作</h2>
+        <button id="new">
+          <svg viewBox="0 0 24 24"><path d="M12 4v16M4 12h16" /></svg>空白项目
+        </button>
+        <button id="restoreProject">
+          <svg viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 14v6h16v-6" /></svg>导入项目
+        </button>
+        <input id="package" type="file" accept=".clickdoc" hidden />
+      </div>
+    </aside>
+    <main class="wrap">
+      <header class="libraryTitle">
+        <h1><span id="sectionName">我的项目</span><b id="count">0</b></h1>
+        <label class="search"
+          ><svg viewBox="0 0 24 24">
+            <circle cx="10" cy="10" r="7" />
+            <path d="m15 15 6 6" /></svg
+          ><input
+            id="search"
+            type="search"
+            placeholder="搜索项目"
+            aria-label="搜索项目"
+            title="搜索项目名称或 ID（⌘ / Ctrl F）"
+        /></label>
+        <select id="sort" aria-label="项目排序">
+          <option value="newest">最近更新</option>
+          <option value="oldest">最早更新</option>
+          <option value="asc">名称升序</option>
+          <option value="desc">名称降序</option>
+        </select>
+        <div class="viewSwitch" role="group" aria-label="浏览方式">
+          <button data-layout="grid" title="网格" aria-label="网格" aria-pressed="true">
+            <svg viewBox="0 0 24 24">
+              <path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z" />
+            </svg>
+          </button>
+          <button data-layout="list" title="列表" aria-label="列表" aria-pressed="false">
+            <svg viewBox="0 0 24 24">
+              <path d="M8 5h13M8 12h13M8 19h13M3 5h.5M3 12h.5M3 19h.5" />
+            </svg>
+          </button>
+        </div>
+        <div class="appearance"></div>
+      </header>
+      <section id="desktopPanel" aria-label="Mac 录制设置" hidden>
+        <div class="row desktopHead">
+          <i aria-hidden="true"
+            ><svg viewBox="0 0 24 24">
+              <rect x="2" y="4" width="20" height="14" rx="2" />
+              <path d="M8 21h8m-4-3v3" />
+              <circle cx="12" cy="11" r="3" /></svg
+          ></i>
+          <div>
+            <h2>录制前准备</h2>
+            <p id="desktopNote"></p>
+          </div>
+          <button
+            id="permissionsToggle"
+            class="outline"
+            aria-controls="permissionsList"
+            aria-expanded="false"
+          >
+            录制权限
+          </button>
+        </div>
+        <div id="permissionsList" hidden>
+          <div class="row">
+            <div>
+              <h3>辅助功能</h3>
+              <p>识别点击和控件名称，生成步骤标题。</p>
+            </div>
+            <button class="outline" data-permission="accessibility">前往设置</button>
+          </div>
+          <div class="row">
+            <div>
+              <h3>屏幕录制</h3>
+              <p>预览可录制的窗口，并在录制时获取截图。</p>
+            </div>
+            <button class="outline" data-permission="screen">前往设置</button>
+          </div>
+          <p id="permissionHint">
+            在系统设置中为 clickdoc
+            打开这两项权限，然后从菜单栏选择「重新启动」。未授权时仍可编辑本地项目。
+          </p>
+        </div>
+      </section>
+      <p id="trashHint" hidden>原图和草稿保留在本机，直到你手动永久删除。已导出的文件不受影响。</p>
+      <div id="cards"></div>
+      <section id="empty" hidden>
+        <div class="illustration" aria-hidden="true">
+          <div class="sheet"></div>
+          <div class="sheet"></div>
+          <div class="scene">
+            <div class="traffic"></div>
+            <svg viewBox="0 0 196 110">
+              <defs>
+                <linearGradient id="sky" x2="0" y2="1">
+                  <stop stop-color="#6891ee" />
+                  <stop offset=".65" stop-color="#bee2ff" />
+                  <stop offset="1" stop-color="#fff0da" />
+                </linearGradient>
+                <linearGradient id="ridge" x2=".8" y2=".4">
+                  <stop stop-color="#397fe8" />
+                  <stop offset="1" stop-color="#163a99" />
+                </linearGradient>
+              </defs>
+              <path d="M0 0h196v110H0Z" fill="url(#sky)" />
+              <circle cx="144" cy="40" r="16" fill="#fff5df" />
+              <path d="M0 79Q44 37 107 67T196 57V110H0Z" fill="#84baff" />
+              <path d="M0 96C47 110 131 40 196 52V110H0Z" fill="#548bf0" />
+              <path d="M0 64C62 45 111 114 196 83V110H0Z" fill="url(#ridge)" />
+              <path d="M196 69C158 68 91 121 0 93V110H196Z" fill="#172e7c" />
+            </svg>
+          </div>
+          <svg class="cursor" viewBox="0 0 68 68">
+            <circle cx="22" cy="22" r="19" fill="#ff435922" stroke="#ff4359" stroke-width="4" />
+            <path
+              d="M22 22l39 16-15 5 12 16-9 6-12-17-6 13Z"
+              stroke="white"
+              stroke-width="3"
+              fill="#191b24"
+            />
+          </svg>
+        </div>
+        <h2>创建第一份操作指南</h2>
+        <p>录制窗口点击，或从空白项目开始，添加图片和文字。</p>
+        <button class="primary" id="first">
+          <svg viewBox="0 0 24 24">
+            <circle cx="12" cy="12" r="9" />
+            <circle cx="12" cy="12" r="4" fill="currentColor" /></svg
+          >开始录制
+        </button>
+      </section>
+      <p id="noResults" hidden>没有找到匹配的项目</p>
+      <p id="problem" role="alert"></p>
+    </main>
+    <template id="card">
+      <article>
+        <a
+          ><div class="cover"></div>
+          <div class="meta">
+            <h2></h2>
+            <p></p></div
+        ></a>
+        <button class="more" aria-label="项目操作" aria-expanded="false">•••</button>
+        <div class="popup" hidden>
+          <button class="rollback">恢复上一版</button>
+          <button class="backup">备份项目</button><button class="duplicate">复制项目</button
+          ><button class="rename">重命名</button><button class="danger">删除项目</button>
+        </div>
+      </article>
+    </template>
+    <dialog id="projectDialog">
+      <form>
+        <h2></h2>
+        <p></p>
+        <input aria-label="项目名称" autocomplete="off" placeholder="操作指南" />
+        <div class="buttons">
+          <button type="button">取消</button><button type="submit" class="primary"></button>
+        </div>
+      </form>
+    </dialog>
+  </body>
+</html>

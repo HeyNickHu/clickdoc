@@ -1,0 +1,79 @@
+<div align="center">
+  <img src="src/clickdoc/reviewer/app.png" width="88" alt="clickdoc">
+  <h1>clickdoc</h1>
+  <p><strong>Turn a walkthrough into an illustrated guide.</strong></p>
+  <p>macOS app · Cross-platform Python CLI · MIT</p>
+  <p><a href="README.md">简体中文</a> · <a href="docs/guide.zh-CN.md">Chinese manual</a> · <a href="CHANGELOG.md">Changelog</a></p>
+</div>
+
+Each accepted click captures your target window and adds a numbered ring. Remove detours, add a few notes and share the result as an onboarding guide, a product tutorial or a support reply.
+
+![Editing three steps, previewing the document and exporting a guide](docs/walkthrough.gif)
+
+The demo uses a fictional Orbit board and a sample folder. The current interface is in Chinese. [Light editor](docs/editor.png) · [Dark editor](docs/editor-dark.png) · [PDF preview](docs/pdf-preview.png)
+
+## Quick start
+
+**[Download v0.5.0](https://github.com/HeyNickHu/clickdoc/releases/tag/v0.5.0)** as a Python wheel or source archive. The Mac app is available as a local source build. A notarized DMG is still pending. Use a graphical desktop with Python 3.10 or later. Run these commands from the repository root, preferably in a virtual environment.
+
+```bash
+python -m pip install -e .
+clickdoc record -t "Create your first project" -o ./first-guide
+```
+
+With uv, run `uv run clickdoc record`. Run `clickdoc` alone to open the project library.
+
+1. **Record.** Switch to the target window during the countdown. The default mode records left clicks inside that window while it is active. Press Ctrl+C or choose **结束** on the floating toolbar. In the Mac app, ⌃⌥R starts and stops quick recording.
+2. **Edit.** Drag steps to reorder them. Labels renumber automatically. Use **补录** to insert a missing action. Add text-only steps, crop screenshots, mask private information or draw arrows. The editor saves drafts locally. The Mac app has its own window. The CLI opens a loopback page in your browser.
+3. **Review and share.** Check the images, window names and captions in **预览文档**. Select **保存并导出** and choose formats and a folder.
+
+| Use | Format | Files to share |
+| --- | --- | --- |
+| Code repository | Markdown | `README.md` and the adjacent `assets/` directory |
+| Offline reading | HTML | `guide.html` with embedded images |
+| Printing and archiving | A4 PDF | `guide.pdf` with page previews in the editor |
+
+## Working with projects
+
+```bash
+clickdoc list
+clickdoc edit 0123456789ab
+clickdoc export 0123456789ab -f html -f pdf -o ./revised
+clickdoc record --temporary
+clickdoc record --help
+```
+
+Replace the sample ID with one from `clickdoc list`. Drafts and the original images live in `~/.clickdoc` by default. The library can recover interrupted recordings up to the last saved checkpoint. Use temporary recording to skip persistence in the library.
+
+**Project backups contain unredacted originals.** Share reviewed exports. Check notifications and overlapping windows before capturing a full display or region. The recording, editor, preview and export pipelines run locally without an account, model or internet connection. The manual update check contacts GitHub for the latest release. External links open in your default browser.
+
+## Platform notes
+
+- **macOS** targets macOS 13+ and has been tested on Apple silicon. Grant Accessibility and Screen Recording to clickdoc, or to the terminal for CLI capture. Restart the relevant app if requested.
+- **Windows** uses the CLI and an interactive desktop. Protected content and elevated windows may be unavailable.
+- **Linux** requires an X11 desktop with an active window manager. Choose an Xorg session if you normally use Wayland.
+
+### Build for your own Mac
+
+With Xcode Command Line Tools and uv installed, run the following in a logged-in desktop session. The initialization step creates a dedicated non-exportable signing key in your login keychain. Keep this key for subsequent upgrades.
+
+```bash
+uv venv --managed-python --python 3.11 build/macos-env
+uv pip install --python build/macos-env/bin/python -r packaging/macos/requirements.txt -e .
+build/macos-env/bin/python packaging/macos/local_sign.py init
+PYTHON=build/macos-env/bin/python packaging/macos/build.sh --local
+```
+
+Quit clickdoc. Copy `clickdoc.app` from the image in `dist/local/` to `~/Applications`. For upgrades, reinstall the updated dependencies and build again with the same key. Replace the app at the same path. To uninstall, quit and remove just the app. Your library and exports remain separate. Switching signing channels may require fresh permission grants.
+
+## Development
+
+```bash
+python -m pip install -e '.[test]'
+python -m pytest -q
+ruff check src tests packaging
+```
+
+[Browser tests](docs/guide.zh-CN.md#开发和测试) · [Mac distribution notes](docs/macos-release.md) · [Report an issue](https://github.com/HeyNickHu/clickdoc/issues) · [MIT license](LICENSE)
+
+Created by [HeyNickHu](https://github.com/HeyNickHu) with development and testing assistance from [Codex](https://github.com/codex).
