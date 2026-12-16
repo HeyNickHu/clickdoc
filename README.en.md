@@ -9,9 +9,13 @@
 
 Each accepted click captures your target window and adds a numbered ring. Remove detours, add a few notes and share the result as an onboarding guide, a product tutorial or a support reply.
 
-![Editing three steps, previewing the document and exporting a guide](docs/walkthrough.gif)
+**30-second demo** · Watch three clicks on a task board turn into three numbered steps, then edit and export the guide.
 
-The demo uses a fictional Orbit board and a sample folder. The current interface is in Chinese. [Light editor](docs/editor.png) · [Dark editor](docs/editor-dark.png) · [PDF preview](docs/pdf-preview.png)
+![Select the Orbit window, create a task after the countdown, stop recording from the floating toolbar, rename a step, draw an arrow, preview the guide and export Markdown, HTML and PDF](docs/walkthrough.gif)
+
+The demo includes English captions over the Chinese interface. It uses a fictional Orbit board, a sample folder and recreations of the Mac countdown and floating toolbar.
+
+[View the full GIF](docs/walkthrough.gif) · [Light editor](docs/editor.png) · [Dark editor](docs/editor-dark.png) · [PDF preview](docs/pdf-preview.png)
 
 ## Install on Mac
 

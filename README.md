@@ -9,9 +9,13 @@
 
 clickdoc 在每次有效点击时截取目标窗口，自动圈出点击位置并标上步骤编号。去掉多余步骤，补上关键说明，就能把同一次操作整理成团队入门手册、产品教程或客服答复。
 
-![从看板创建任务开始，逐步编辑、预览并导出三种文档](docs/walkthrough.gif)
+**30 秒演示**　从「新建录制」到导出指南。看板上的三次点击，自动变成三个带编号的图文步骤。
 
-演示使用虚构的 Orbit 看板和示例目录。查看大图 · [浅色编辑器](docs/editor.png) · [深色编辑器](docs/editor-dark.png) · [PDF 预览](docs/pdf-preview.png)
+![选择 Orbit 窗口，倒计时后创建任务，用悬浮条结束录制，修改步骤标题、添加箭头，预览并导出 Markdown、HTML 和 PDF](docs/walkthrough.gif)
+
+演示使用虚构的 Orbit 看板和示例目录，倒计时与悬浮条按 Mac 版界面还原。
+
+[查看完整动图](docs/walkthrough.gif) · [浅色编辑器](docs/editor.png) · [深色编辑器](docs/editor-dark.png) · [PDF 预览](docs/pdf-preview.png)
 
 ## 安装 Mac 版
 
