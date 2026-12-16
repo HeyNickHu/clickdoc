@@ -4,7 +4,9 @@ import os
 from pathlib import Path
 
 mode = os.environ["CLICKDOC_BUILD_MODE"]
-folder = {"local": "local", "adhoc": "bundle", "release": "release"}[mode]
+folder = {"local": "local", "adhoc": "bundle", "community": "community", "release": "release"}[
+    mode
+]
 background = "build/install.png"
 application = str((Path("build") / folder / "clickdoc.app").resolve())
 files = [application]

@@ -40,3 +40,21 @@ def test_private_files_do_not_ship(name, content):
     check = run_path(str(ROOT / "packaging/audit.py"))["check"]
     assert check(name, content)
     assert not check("docs/editor.png", b"example")
+
+
+@pytest.mark.parametrize(
+    ("channel", "folder"),
+    [
+        ("community", "community"),
+        ("local", "local"),
+        ("adhoc", "bundle"),
+        ("release", "release"),
+    ],
+)
+def test_dmg_builds_are_isolated(monkeypatch, channel, folder):
+    monkeypatch.chdir(ROOT)
+    monkeypatch.setenv("CLICKDOC_BUILD_MODE", channel)
+    layout = run_path(str(ROOT / "packaging/macos/dmg.py"))
+    assert layout["files"] == [str(ROOT / "build" / folder / "clickdoc.app")]
+    links = {} if channel == "local" else {"Applications": "/Applications"}
+    assert layout["symlinks"] == links

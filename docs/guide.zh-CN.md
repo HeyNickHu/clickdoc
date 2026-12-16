@@ -4,9 +4,9 @@
 
 ## macOS 桌面应用
 
-v0.5.0 的 Mac 桌面应用可从源码构建，支持在同一台 Mac 上复用固定签名。尚未发布经 Developer ID 签名和 Apple 公证的 DMG。应用内置 Python 和运行依赖。当前在 Apple 芯片 Mac 上测试，最低系统版本设为 macOS 13。
+Apple 芯片 Mac（macOS 13+）可直接[下载社区版 DMG](https://github.com/HeyNickHu/clickdoc/releases/download/v0.5.0/clickdoc-0.5.0-macos-arm64.dmg)。安装包内置 Python，使用临时签名，未经 Apple 公证。详见[图文安装教程](../README.md#安装-mac-版)。在同一台 Mac 长期自行构建时，也可选用[固定本机签名](#在-mac-上构建本机试用版)。
 
-1. 按下方说明构建，将 `clickdoc.app` 放到个人「应用程序」文件夹并双击。「我的项目」会在 clickdoc 自己的窗口打开。项目库、编辑器、预览和导出都在应用内完成，无需打开终端或浏览器。
+1. 将 `clickdoc.app` 拖入「应用程序」并从该文件夹启动。「我的项目」会在 clickdoc 自己的窗口打开。项目库、编辑器、预览和导出都在应用内完成，无需打开终端或浏览器。
 2. 首次点击「新建录制」会弹出窗口。若缺少权限，点「前往设置」为 **clickdoc** 开启「辅助功能」和「屏幕录制」。返回窗口会自动检查，也可点「重新检查」。若权限仍未生效，从菜单栏的靶心图标选择「重新启动」。未授权也能编辑已有项目。
 3. 点击「新建录制」，选好来源后默认开始 5 秒倒计时。主窗口自动隐藏，屏幕上方的浮窗显示剩余秒数和进度条。倒计时结束时浮窗消失，录制结束后回到编辑器。也可以切到目标窗口，按 **Control + Option + R** 或选择「开始录制」。默认倒计时 3 秒后锁定前台窗口。再按一次可取消倒计时，录制开始后再按则结束并打开编辑器。要指定窗口、整个屏幕或自定义区域，请选「选择窗口或区域…」。
 4. 录制中可用 **Control + Option + P** 暂停或继续，用 **Control + Option + Z** 撤销上一步。悬浮条和菜单栏也提供这些操作。快捷键与其他软件冲突时，可在菜单栏取消勾选「全局快捷键」。
@@ -344,7 +344,7 @@ PYTHON=build/macos-env/bin/python packaging/macos/build.sh --local
 
 打开 `dist/local/` 下的本机 DMG，或把 `build/local/clickdoc.app` 复制到 `~/Applications/`。本机构建和公开发行的应用都叫 **clickdoc**，使用版本号区分测试版与正式版。首次从旧临时签名切换过来可能需要给新身份授权。以后更新源码和依赖后，重新执行依赖安装和构建命令，退出旧版并在原位置替换即可。请保留原钥匙串和证书。找不到证书时，构建会停止。
 
-GitHub 公开发行使用独立的 Developer ID 签名及公证流程。详见 [macOS 发行与升级](macos-release.md)。
+GitHub 社区版采用临时签名，另有独立的 Developer ID 签名和公证流程。详见 [macOS 发行与升级](macos-release.md)。
 
 ## 贡献者
 

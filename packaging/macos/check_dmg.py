@@ -22,7 +22,7 @@ def verify(image, mount, work, channel):
     number, short, build = runpy.run_path(str(ROOT / "packaging/version.py"))[
         "project_version"
     ]()
-    suffix = {"adhoc": ".testing", "local": ".local", "release": ""}[channel]
+    suffix = {"adhoc": ".testing", "local": ".local", "release": "", "community": ""}[channel]
     expected = {
         "CFBundleIdentifier": "io.github.heynickhu.clickdoc" + suffix,
         "CFBundleVersion": build,
@@ -41,7 +41,28 @@ def verify(image, mount, work, channel):
     if not expected.items() <= info.items():
         raise ValueError("Wrong bundle channel or version")
     run("/usr/bin/codesign", "--verify", "--deep", "--strict", installed)
-    if channel == "local":
+    if channel in {"community", "adhoc"}:
+        signature = subprocess.check_output(
+            ["/usr/bin/codesign", "-dv", "--verbose=4", installed],
+            stderr=subprocess.STDOUT,
+            text=True,
+        ).splitlines()
+        if (
+            "Signature=adhoc" not in signature
+            or "Identifier=" + expected["CFBundleIdentifier"] not in signature
+        ):
+            raise ValueError("Expected ad hoc signing for this channel")
+        if channel == "community":
+            architecture = os.uname().machine
+            if image.name != f"clickdoc-{number}-macos-{architecture}.dmg":
+                raise ValueError("Unexpected community image name")
+            run(
+                "/usr/bin/lipo",
+                installed / "Contents/MacOS/clickdoc",
+                "-verify_arch",
+                architecture,
+            )
+    elif channel == "local":
         signer = runpy.run_path(str(ROOT / "packaging/macos/local_sign.py"))
         signer["verify"](installed, signer["check_previous"](signer["fingerprint"]()))
     elif channel == "release":
@@ -74,7 +95,9 @@ def verify(image, mount, work, channel):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("image", type=Path)
-    parser.add_argument("--channel", choices=["local", "adhoc", "release"], required=True)
+    parser.add_argument(
+        "--channel", choices=["local", "adhoc", "community", "release"], required=True
+    )
     args = parser.parse_args()
     image = args.image.resolve(strict=True)
     digest = hashlib.sha256(image.read_bytes()).hexdigest()

@@ -11,6 +11,8 @@ ROOT = Path(__file__).resolve().parents[1]
 MEDIA = {
     "src/clickdoc/reviewer/app.png",
     "docs/editor.png",
+    "docs/mac-install.png",
+    "docs/mac-permissions.png",
     "docs/editor-dark.png",
     "docs/pdf-preview.png",
     "docs/walkthrough.gif",

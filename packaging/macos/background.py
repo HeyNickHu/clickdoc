@@ -37,7 +37,12 @@ def paint(scale, version, mode):
         line.drawAtPoint_((x - line.size().width / 2, height - y - line.size().height / 2))
 
     local = mode == "local"
-    channel = {"local": "  ·  LOCAL", "adhoc": "  ·  TEST", "release": ""}[mode]
+    channel = {
+        "local": "  ·  LOCAL",
+        "adhoc": "  ·  TEST",
+        "community": "  ·  COMMUNITY",
+        "release": "",
+    }[mode]
     label("clickdoc", 39, 27, weight=0.38)
     label(version.replace("rc", " RC") + channel, 69, 12, "486186", 0.2)
     color("2362ed").set()

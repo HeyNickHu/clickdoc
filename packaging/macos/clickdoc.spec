@@ -9,7 +9,7 @@ _, short_version, build_number = runpy.run_path(str(root / "packaging/version.py
 mode = os.environ.get("CLICKDOC_BUILD_MODE", "adhoc")
 bundle_id = (
     "io.github.heynickhu.clickdoc"
-    + {"release": "", "local": ".local", "adhoc": ".testing"}[mode]
+    + {"release": "", "community": "", "local": ".local", "adhoc": ".testing"}[mode]
 )
 identity = os.environ["CLICKDOC_RELEASE_CERT"] if mode == "release" else None
 assets = collect_data_files(

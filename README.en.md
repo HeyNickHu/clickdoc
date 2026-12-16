@@ -4,6 +4,7 @@
   <p><strong>Turn a walkthrough into an illustrated guide.</strong></p>
   <p>macOS app · Cross-platform Python CLI · MIT</p>
   <p><a href="README.md">简体中文</a> · <a href="docs/guide.zh-CN.md">Chinese manual</a> · <a href="CHANGELOG.md">Changelog</a></p>
+  <p><strong><a href="https://github.com/HeyNickHu/clickdoc/releases/download/v0.5.0/clickdoc-0.5.0-macos-arm64.dmg">Download for Mac · Apple silicon</a></strong>　·　macOS 13+　·　v0.5.0</p>
 </div>
 
 Each accepted click captures your target window and adds a numbered ring. Remove detours, add a few notes and share the result as an onboarding guide, a product tutorial or a support reply.
@@ -12,9 +13,27 @@ Each accepted click captures your target window and adds a numbered ring. Remove
 
 The demo uses a fictional Orbit board and a sample folder. The current interface is in Chinese. [Light editor](docs/editor.png) · [Dark editor](docs/editor-dark.png) · [PDF preview](docs/pdf-preview.png)
 
-## Quick start
+## Install on Mac
 
-**[Download v0.5.0](https://github.com/HeyNickHu/clickdoc/releases/tag/v0.5.0)** as a Python wheel or source archive. The Mac app is available as a local source build. A notarized DMG is still pending. Use a graphical desktop with Python 3.10 or later. Run these commands from the repository root, preferably in a virtual environment.
+Requires **Apple silicon (M series) and macOS 13 or later**. Check your chip in  → About This Mac. Python is bundled. Intel Mac users can use the CLI below.
+
+**1. Download and install**　[Download the clickdoc v0.5.0 DMG](https://github.com/HeyNickHu/clickdoc/releases/download/v0.5.0/clickdoc-0.5.0-macos-arm64.dmg) · [SHA-256 checksum](https://github.com/HeyNickHu/clickdoc/releases/download/v0.5.0/clickdoc-0.5.0-macos-arm64.dmg.sha256)
+
+Open the DMG and drag **clickdoc** onto **Applications**. Once copying finishes, eject the disk image and launch clickdoc from Applications.
+
+<p align="center"><img src="docs/mac-install.png" width="560" alt="Installation diagram showing clickdoc on the left and Applications on the right"></p>
+
+**2. First launch**　This community build uses an ad hoc signature and has not been notarized by Apple. If macOS cannot verify the developer or check the app, first confirm you have an unmodified copy from [this project's GitHub Releases](https://github.com/HeyNickHu/clickdoc/releases/tag/v0.5.0). Only if you trust the download, go to **System Settings → Privacy &amp; Security**, find clickdoc, select **Open Anyway** and confirm. Stop if macOS reports malware, the file is damaged or the checksum differs. [Apple's instructions](https://support.apple.com/en-us/102445)
+
+**3. Enable recording**　Choose **新建录制** (New recording). Use each **前往设置** button to grant clickdoc Accessibility and Screen Recording (Screen &amp; System Audio Recording on some versions). Return to clickdoc and choose **重新检查**. Quit and reopen if prompted. Editing existing projects does not require these permissions.
+
+<p align="center"><img src="docs/mac-permissions.png" width="440" alt="New recording dialog with separate settings buttons for Accessibility and Screen Recording"></p>
+
+**Updates**　Quit clickdoc and replace the app in its original location. Projects stay in `~/.clickdoc`. macOS may ask again for launch approval or recording permissions.
+
+## CLI installation
+
+Use a graphical desktop with Python 3.10 or later. Run these commands from the repository root, preferably in a virtual environment.
 
 ```bash
 python -m pip install -e .
@@ -22,6 +41,8 @@ clickdoc record -t "Create your first project" -o ./first-guide
 ```
 
 With uv, run `uv run clickdoc record`. Run `clickdoc` alone to open the project library.
+
+## Create your first guide
 
 1. **Record.** Switch to the target window during the countdown. The default mode records left clicks inside that window while it is active. Press Ctrl+C or choose **结束** on the floating toolbar. In the Mac app, ⌃⌥R starts and stops quick recording.
 2. **Edit.** Drag steps to reorder them. Labels renumber automatically. Use **补录** to insert a missing action. Add text-only steps, crop screenshots, mask private information or draw arrows. The editor saves drafts locally. The Mac app has its own window. The CLI opens a loopback page in your browser.
