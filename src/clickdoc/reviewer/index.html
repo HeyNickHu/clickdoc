@@ -59,12 +59,14 @@
       </aside>
       <section id="studio">
         <nav id="tools" aria-label="图片工具">
-          <button data-tool="move"><i data-icon="target"></i>红圈</button>
+          <button data-tool="move"><i data-icon="move"></i>选择</button>
           <button data-tool="crop"><i data-icon="crop"></i>裁剪</button>
           <button data-tool="mask"><i data-icon="mask"></i>打码</button>
           <span class="sep"></span>
           <button data-tool="arrow"><i data-icon="arrow"></i>箭头</button>
           <button data-tool="rect"><i data-icon="rect"></i>矩形</button>
+          <button data-tool="ellipse"><i data-icon="ellipse"></i>圆形</button>
+          <button data-tool="brush"><i data-icon="brush"></i>画笔</button>
           <button data-tool="text"><i data-icon="text"></i>文字</button>
         </nav>
         <div id="stage">
@@ -74,7 +76,7 @@
               <svg id="overlay" xmlns="http://www.w3.org/2000/svg" aria-label="截图标注画布"></svg>
               <div id="selection" hidden>
                 <button id="removeMark" aria-label="删除标注"><i data-icon="close"></i></button>
-                <button id="resizeRing" title="拖动缩放红圈" aria-label="拖动缩放红圈"></button>
+                <button id="resizeMark" title="拖动缩放" aria-label="缩放标注"></button>
               </div>
               <textarea
                 id="labelText"

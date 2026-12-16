@@ -572,10 +572,10 @@ fieldset {
 #overlay[data-mode='text'] {
   cursor: text;
 }
-#overlay[data-mode='move'].over-ring {
+#overlay.over-mark {
   cursor: grab;
 }
-#overlay.drag-ring {
+#overlay.drag-mark {
   cursor: grabbing;
 }
 #selection {
@@ -611,7 +611,7 @@ fieldset {
   background: var(--red);
   border-color: white;
 }
-#selection #resizeRing {
+#selection #resizeMark {
   top: 100%;
   width: 14px;
   height: 14px;
@@ -621,7 +621,7 @@ fieldset {
   cursor: nwse-resize;
   touch-action: none;
 }
-#resizeRing::after {
+#resizeMark::after {
   content: '';
   position: absolute;
   inset: -6px;
@@ -845,5 +845,28 @@ fieldset {
   }
   #title {
     padding-right: 28px;
+  }
+}
+
+#tools {
+  container-type: inline-size;
+}
+@container (max-width: 625px) {
+  #tools button {
+    flex-direction: column;
+    font-size: 12px;
+    min-width: 0;
+    padding: 4px 3px;
+    gap: 2px;
+    flex: 1;
+  }
+  #tools .sep {
+    display: none;
+  }
+}
+@container (max-width: 335px) {
+  #tools button {
+    font-size: 11px;
+    padding: 3px 0;
   }
 }

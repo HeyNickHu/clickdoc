@@ -17,6 +17,7 @@ class Mark:
     kind: str
     points: tuple[int, ...]
     text: str = ""
+    size: int = 100  # Text size or brush width, in percent.
 
 
 @dataclass(frozen=True)
@@ -30,18 +31,23 @@ def parse_edits(data: dict, size: tuple[int, int]) -> Edits:
     """Validate the entire recipe. Never silently drop a malformed redaction."""
     width, height = size
 
-    def coordinates(value, *, point=False, arrow=False):
-        count = 2 if point else 4
+    def coordinates(value, *, point=False, arrow=False, brush=False):
+        if brush:
+            if not isinstance(value, list) or not 2 <= len(value) <= 16384 or len(value) % 2:
+                raise ValueError("画笔轨迹无效")
+            count = len(value)
+        else:
+            count = 2 if point else 4
         if not isinstance(value, list) or len(value) != count:
             raise ValueError("无效坐标")
         for index, v in enumerate(value):
             limit = (width, height)[index % 2]
             # Only a rectangle's exclusive end may reach the image dimensions.
-            if index >= 2 and not arrow:
+            if index >= 2 and not (arrow or brush):
                 limit += 1
             if type(v) is not int or not 0 <= v < limit:
                 raise ValueError("坐标超出原图")
-        if not point and not arrow and (value[2] <= value[0] or value[3] <= value[1]):
+        if not (point or arrow or brush) and (value[2] <= value[0] or value[3] <= value[1]):
             raise ValueError("框选范围为空")
         return tuple(value)
 
@@ -54,9 +60,14 @@ def parse_edits(data: dict, size: tuple[int, int]) -> Edits:
     marks = []
     for item in items:
         kind = item.get("kind") if isinstance(item, dict) else None
-        if kind not in ("mask", "rect", "arrow", "text"):
+        if kind not in ("mask", "rect", "ellipse", "arrow", "text", "brush"):
             raise ValueError("不支持的标注")
-        points = coordinates(item.get("points"), point=kind == "text", arrow=kind == "arrow")
+        points = coordinates(
+            item.get("points"),
+            point=kind == "text",
+            arrow=kind == "arrow",
+            brush=kind == "brush",
+        )
         text = item.get("text", "")
         if (
             not isinstance(text, str)
@@ -65,7 +76,10 @@ def parse_edits(data: dict, size: tuple[int, int]) -> Edits:
         ):
             raise ValueError("无效的标注文字")
         text.encode("utf-8")
-        marks.append(Mark(kind, points, text))
+        size = item.get("size", 100)
+        if type(size) is not int or not 50 <= size <= 400:
+            raise ValueError("标注大小无效")
+        marks.append(Mark(kind, points, text, size))
     ring = data.get("ring", 100)
     if type(ring) is not int or (ring != 0 and not 50 <= ring <= 300):
         raise ValueError("无效的红圈大小")
@@ -99,8 +113,8 @@ def _paint(
     stroke = max(2, round(3 * scale))
     for i, mark in enumerate(marks):
         if mark.kind == "text":
-            font = _label_font(max(12, round(18 * scale)))
-            pad = round(6 * scale)
+            font = _label_font(max(6, round(max(12, 18 * scale) * mark.size / 100)))
+            pad = max(1, round(6 * scale * mark.size / 100))
             box = draw.multiline_textbbox((0, 0), mark.text, font)
             w, h = box[2] - box[0] + 2 * pad, box[3] - box[1] + 2 * pad
             x, y = mark.points
@@ -114,9 +128,18 @@ def _paint(
             draw.multiline_text(
                 (left + pad - box[0], top + pad - box[1]), mark.text, fill="white", font=font
             )
-        elif mark.kind == "rect":
+        elif mark.kind in ("rect", "ellipse"):
             x, y, u, v = mark.points
-            draw.rectangle((x, y, u - 1, v - 1), outline=RED, width=stroke)
+            outline = draw.rectangle if mark.kind == "rect" else draw.ellipse
+            outline((x, y, u - 1, v - 1), outline=RED, width=stroke)
+        elif mark.kind == "brush":
+            path = mark.points
+            width = max(2, round(4 * scale * mark.size / 100))
+            if len(path) > 2:
+                draw.line(path, fill=RED, width=width, joint="curve")
+            radius = (width - 1) / 2
+            for x, y in (path[:2], path[-2:]):
+                draw.ellipse((x - radius, y - radius, x + radius, y + radius), fill=RED)
         elif mark.kind == "arrow":
             x, y, u, v = mark.points
             length = math.hypot(u - x, v - y)

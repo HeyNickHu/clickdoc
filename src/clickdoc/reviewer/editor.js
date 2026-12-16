@@ -2,6 +2,9 @@
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => Array.from(document.querySelectorAll(s));
 const icons = {
+  move: 'M4 3l16 9-7 1 4 7-3 2-4-7-5 5z',
+  ellipse: 'M22 12a10 8 0 1 1-20 0 10 8 0 1 1 20 0',
+  brush: 'M9 14 18 3q2-2 3 1L12 16M9 14q-4-1-4 3 0 2-3 3 10 3 10-4z',
   pen: 'M4 16 17 3l4 4L8 20l-5 1z M14 6l4 4',
   undo: 'M8 4 3 9l5 5M3 9h11a6 6 0 0 1 0 12h-3',
   redo: 'M16 4l5 5-5 5m5-5H10a6 6 0 0 0 0 12h3',
@@ -31,14 +34,23 @@ const icon = (name) =>
   '/></svg>';
 $$('[data-icon]').forEach((i) => (i.innerHTML = icon(i.dataset.icon)));
 const tools = {
-  move: '拖动红圈移位，拖右下角缩放',
+  move: '拖动标注移位，拖右下角缩放',
+  ellipse: '拖出圆形或椭圆，按住 Shift 画正圆',
+  brush: '按住自由绘图，松开完成一笔',
   crop: '拖出需要保留的区域',
   mask: '拖出实心遮挡区域',
   arrow: '从箭尾拖到箭头位置',
   rect: '拖出矩形边框',
-  text: '在图上点击输入文字',
+  text: '连续点击添加文字，拖动已有文字移位',
 };
-const labels = { mask: '打码', arrow: '箭头', rect: '矩形', text: '文字' };
+const labels = {
+  ellipse: '圆形',
+  brush: '画笔',
+  mask: '打码',
+  arrow: '箭头',
+  rect: '矩形',
+  text: '文字',
+};
 const list = $('#list'),
   surface = $('#surface'),
   picture = $('#picture'),
@@ -105,17 +117,18 @@ function release(img) {
 
 // Provide an immediate label and hit area. Pillow's actual bounds replace
 // this estimate when the local renderer finishes, including at image edges.
-function pendingLabel(svg, mark, { width, height, scale }) {
+function pendingLabel(svg, mark, { width, height, scale }, cache = true) {
   const lines = mark.text.split('\n');
-  const size = Math.max(12, Math.round(18 * scale)),
-    pad = Math.round(6 * scale);
+  const ratio = (mark.size || 100) / 100;
+  const size = Math.max(6, Math.round(Math.max(12, 18 * scale) * ratio)),
+    pad = Math.max(1, Math.round(6 * scale * ratio));
   const ctx = document.createElement('canvas').getContext('2d');
   ctx.font = size + 'px sans-serif';
-  const w = Math.max(...lines.map((line) => ctx.measureText(line).width)) + 2 * pad;
+  const w = Math.ceil(Math.max(...lines.map((line) => ctx.measureText(line).width))) + 2 * pad;
   const h = lines.length * (size + 4) - 4 + 2 * pad;
   const x = clamp(mark.points[0], 0, Math.max(0, width - w));
   const y = clamp(mark.points[1], 0, Math.max(0, height - h));
-  labelBoxes.set(JSON.stringify(mark), [x, y, x + w, y + h]);
+  if (cache) labelBoxes.set(JSON.stringify(mark), [x, y, x + w, y + h]);
   shape('rect', { x, y, width: w, height: h, rx: pad, fill: '#124f41' }, undefined, svg);
   lines.forEach((line, i) =>
     shape(
@@ -215,7 +228,7 @@ function paint(img, s, number, mode) {
       if (editor) {
         // Keep hit boxes for unchanged text while the next image loads.
         // Indices can shift on delete, and the input temporarily hides one label.
-        if (!writing) {
+        if (!writing && !gesture?.draft) {
           const boxes = JSON.parse(r.headers.get('X-Label-Boxes') || '{}');
           labelBoxes = new Map(Object.entries(boxes).map(([i, box]) => [rendered[i], box]));
         }
@@ -505,19 +518,48 @@ let selected = null,
   labelBoxes = new Map(),
   writing = null;
 
+// Every gesture starts from a fixed snapshot in original screenshot pixels.
+// A drag updates only the overlay. One history entry is recorded on release.
+function pathBounds(points) {
+  let l = Infinity,
+    t = Infinity,
+    r = -Infinity,
+    b = -Infinity;
+  for (let i = 0; i < points.length; i += 2) {
+    l = Math.min(l, points[i]);
+    t = Math.min(t, points[i + 1]);
+    r = Math.max(r, points[i]);
+    b = Math.max(b, points[i + 1]);
+  }
+  return [l, t, r + 1, b + 1];
+}
 function markBox(id) {
   if (id === RING) return ringBounds;
+  if (gesture?.draft && gesture.id === id) return gesture.box;
   const mark = step().edits.marks[id];
   if (mark.kind === 'text') return labelBoxes.get(JSON.stringify(mark));
-  if (mark.kind === 'arrow') return boxOf(mark.points.slice(0, 2), mark.points.slice(2));
-  return mark.points;
+  return ['arrow', 'brush'].includes(mark.kind) ? pathBounds(mark.points) : mark.points;
+}
+function nearPath([x, y], points, distance) {
+  let a = points[0],
+    b = points[1];
+  if (Math.hypot(x - a, y - b) <= distance) return true;
+  for (let i = 2; i < points.length; i += 2) {
+    const dx = points[i] - a,
+      dy = points[i + 1] - b;
+    const ratio = clamp(((x - a) * dx + (y - b) * dy) / (dx * dx + dy * dy || 1), 0, 1);
+    if (Math.hypot(x - a - ratio * dx, y - b - ratio * dy) <= distance) return true;
+    a = points[i];
+    b = points[i + 1];
+  }
+  return false;
 }
 function hitMark(p) {
   const [x, y] = p;
   const tolerance = 5 / factor();
   if (ringBounds) {
-    const [cx, cy] = step().point;
-    const [bx, by, badge] = badgePosition;
+    const [cx, cy] = step().point,
+      [bx, by, badge] = badgePosition;
     if (
       Math.hypot(x - cx, y - cy) <= ringRadius() + tolerance ||
       Math.hypot(x - bx, y - by) <= badge + tolerance
@@ -526,19 +568,104 @@ function hitMark(p) {
   }
   const marks = step().edits.marks;
   for (let i = marks.length - 1; i >= 0; i--) {
+    if (marks[i].kind === 'mask' && contains(marks[i].points, p)) return i;
+  }
+  let interior = null;
+  for (let i = marks.length - 1; i >= 0; i--) {
     const m = marks[i];
-    if (m.kind === 'arrow') {
-      const [a, b, u, v] = m.points;
-      const dx = u - a,
-        dy = v - b;
-      const t = clamp(((x - a) * dx + (y - b) * dy) / (dx * dx + dy * dy), 0, 1);
-      if (Math.hypot(x - a - t * dx, y - b - t * dy) <= tolerance + 2 * geometry[active].scale) return i;
-    } else {
-      const box = markBox(i);
-      if (box && contains(box, p)) return i;
+    if (m.kind === 'arrow' || m.kind === 'brush') {
+      if (nearPath(p, m.points, tolerance + (2 * geometry[active].scale * (m.size || 100)) / 100))
+        return i;
+      continue;
+    }
+    const box = markBox(i);
+    if (!box) continue;
+    const [l, t, r, b] = box;
+    if (m.kind === 'text') {
+      if (contains(box, p)) return i;
+    } else if (m.kind === 'ellipse') {
+      const distance = Math.hypot((2 * x - l - r) / (r - l), (2 * y - t - b) / (b - t));
+      if ((Math.abs(distance - 1) * Math.min(r - l, b - t)) / 2 <= tolerance) return i;
+      if (distance <= 1) interior ??= i;
+    } else if (x >= l - tolerance && x <= r + tolerance && y >= t - tolerance && y <= b + tolerance) {
+      if (Math.min(x - l, r - x, y - t, b - y) <= tolerance) return i;
+      interior ??= i;
     }
   }
-  return null;
+  return interior;
+}
+
+function transformMark(g, dx, dy) {
+  const {
+    original: m,
+    startBox: [x, y, r, b],
+  } = g;
+  const w = r - x,
+    h = b - y;
+  const [left, top, right, bottom] = bounds(step());
+  // Don't silently discard the part of a mark outside an existing crop.
+  const { width, height } = geometry[active];
+  const l = Math.max(0, Math.min(left, x)),
+    t = Math.max(0, Math.min(top, y));
+  const u = Math.min(width, Math.max(right, r)),
+    v = Math.min(height, Math.max(bottom, b));
+  let box, draft;
+  if (g.kind === 'move') {
+    dx = clamp(dx, l - x, Math.max(l - x, u - r));
+    dy = clamp(dy, t - y, Math.max(t - y, v - b));
+    const points =
+      m.kind === 'text'
+        ? [Math.round(x + dx), Math.round(y + dy)]
+        : m.points.map((n, i) => n + (i % 2 ? dy : dx));
+    draft = { ...m, points };
+    box = [x + dx, y + dy, r + dx, b + dy];
+  } else if (m.kind === 'text') {
+    const ratio = 1 + (dx * w + dy * h) / (w * w + h * h);
+    const size = clamp(Math.round((m.size || 100) * ratio), 50, 400);
+    const change = size / (m.size || 100);
+    const nx = Math.max(l, Math.min(x, Math.floor(u - w * change)));
+    const ny = Math.max(t, Math.min(y, Math.floor(v - h * change)));
+    draft = { ...m, points: [Math.round(nx), Math.round(ny)], size };
+    box = [nx, ny, nx + w * change, ny + h * change];
+  } else if (m.kind === 'arrow' || m.kind === 'brush') {
+    // Resize the path about the top-left corner, retaining its direction.
+    const sx = clamp(w + dx, Math.min(w, 6), u - x),
+      sy = clamp(h + dy, Math.min(h, 6), v - y);
+    const points = m.points.map((n, i) =>
+      i % 2
+        ? y + Math.round(((n - y) * (sy - 1)) / Math.max(1, h - 1))
+        : x + Math.round(((n - x) * (sx - 1)) / Math.max(1, w - 1)),
+    );
+    draft = { ...m, points };
+    if (m.kind === 'brush') {
+      const ratio =
+        w === 1 && h === 1
+          ? 1 + (dx + dy) / (24 * geometry[active].scale)
+          : Math.hypot(sx, sy) / Math.hypot(w, h);
+      draft.size = clamp(Math.round((m.size || 100) * ratio), 50, 400);
+    }
+    box = pathBounds(points);
+  } else {
+    box = [x, y, clamp(r + dx, x + Math.min(6, w), u), clamp(b + dy, y + Math.min(6, h), v)];
+    draft = { ...m, points: box };
+  }
+  g.draft = draft;
+  g.box = box;
+}
+function startTransform(e, id, kind) {
+  const original = step().edits.marks[id],
+    startBox = markBox(id);
+  if (!startBox) return;
+  e.preventDefault();
+  selectMark(id);
+  overlay.setPointerCapture(e.pointerId);
+  gesture = { kind, id, original, startBox, pointer: e.pointerId, x: e.clientX, y: e.clientY };
+  if (id === RING && kind === 'resize') gesture.size = step().edits.ring;
+}
+function paintWithout(id) {
+  const s = step();
+  const edits = { ...s.edits, marks: s.edits.marks.filter((_, i) => i !== id) };
+  paint($('#base'), { ...s, edits }, index() + 1, 'editor');
 }
 function frame() {
   const id = hovered ?? selected;
@@ -567,9 +694,10 @@ function frame() {
     height: Math.max(28, bottom - top) + 'px',
   });
   selection.hidden = false;
-  $('#resizeRing').hidden = id !== RING;
   const label = id === RING ? '红圈' : labels[step().edits.marks[id].kind];
   $('#removeMark').setAttribute('aria-label', '删除' + label);
+  $('#resizeMark').setAttribute('aria-label', '缩放' + label);
+  $('#resizeMark').title = '拖动缩放' + label;
 }
 function selectMark(id) {
   hovered = null;
@@ -609,19 +737,9 @@ slider.onchange = () => {
   group = null;
   renderList();
 };
-$('#resizeRing').onpointerdown = (e) => {
+$('#resizeMark').onpointerdown = (e) => {
   if (e.button !== 0 || busy || gesture) return;
-  e.preventDefault();
-  selectTool('move');
-  selectMark(RING);
-  overlay.setPointerCapture(e.pointerId);
-  gesture = {
-    kind: 'resize',
-    pointer: e.pointerId,
-    x: e.clientX,
-    y: e.clientY,
-    size: step().edits.ring,
-  };
+  startTransform(e, hovered ?? selected, 'resize');
 };
 
 function positionInput() {
@@ -631,7 +749,7 @@ function positionInput() {
   const [x, y] = writing.anchor;
   const w = picture.clientWidth,
     h = picture.clientHeight;
-  const font = clamp(18 * geometry[active].scale * f, 15, 42);
+  const font = clamp((18 * geometry[active].scale * f * writing.size) / 100, 15, 72);
   input.style.fontSize = font + 'px';
   const count = Math.max(...input.value.split('\n').map((line) => Array.from(line).length));
   const width = Math.min(w, Math.max(150, (count + 1) * font + 20));
@@ -649,14 +767,16 @@ function beginText(point, id = null) {
   selectTool('text');
   const s = step(),
     mark = s.edits.marks[id];
-  writing = { point, id, anchor: labelBoxes.get(JSON.stringify(mark)) || point };
+  writing = {
+    point,
+    id,
+    size: mark?.size || 100,
+    anchor: labelBoxes.get(JSON.stringify(mark)) || point,
+  };
   input.value = mark?.text || '';
   input.hidden = false;
   // Hide the original lettering while typing without altering its undo history.
-  if (mark) {
-    const edits = { ...s.edits, marks: s.edits.marks.filter((_, i) => i !== id) };
-    paint($('#base'), { ...s, edits }, index() + 1, 'editor');
-  }
+  if (mark) paintWithout(id);
   positionInput();
   input.focus();
   input.select();
@@ -668,7 +788,7 @@ function finishText(cancel = false) {
   writing = null;
   const text = input.value.trim();
   input.hidden = true;
-  selectTool('move');
+  $('#tip').textContent = tools[tool];
   if (cancel || !text || (id !== null && step().edits.marks[id].text === text)) {
     if (id !== null) refresh();
     return;
@@ -694,10 +814,8 @@ input.onkeydown = (e) => {
 document.addEventListener(
   'pointerdown',
   (e) => {
-    if (writing && e.target !== input) {
-      finishText();
-      if (overlay.contains(e.target)) e.stopPropagation();
-    }
+    // Let this pointerdown continue so it can start the next label.
+    if (writing && e.target !== input) finishText();
   },
   true,
 );
@@ -918,13 +1036,25 @@ function drawRing() {
 function draw() {
   if (!doc || preview) return;
   overlay.replaceChildren();
-  overlay.classList.toggle('drag-ring', gesture?.kind === 'move');
+  overlay.classList.toggle('drag-mark', gesture?.kind === 'move');
+  if (gesture?.draft) {
+    const mark = gesture.draft;
+    if (mark.kind === 'text') pendingLabel(overlay, mark, geometry[active], false);
+    else drawMark(overlay, mark, geometry[active].scale);
+    for (const [i, m] of step().edits.marks.entries()) {
+      if (i !== gesture.id && m.kind === 'mask') drawMark(overlay, m, geometry[active].scale);
+    }
+  }
   drawRing();
   frame();
   if (!crop && (!gesture || ['move', 'resize'].includes(gesture.kind))) return;
   const [l, t, r, b] = bounds(step());
   const scale = geometry[active].scale;
   const kind = crop ? 'crop' : gesture.kind;
+  if (kind === 'brush') {
+    drawMark(overlay, gesture, scale);
+    return;
+  }
   const [a, d, u, v] = crop || boxOf(gesture.start, gesture.end);
   if (kind === 'crop') {
     shape('path', {
@@ -968,9 +1098,43 @@ function draw() {
     drawMark(overlay, { kind, points }, scale);
   }
 }
-function drawMark(parent, { kind, points }, scale) {
+function drawMark(parent, { kind, points, size = 100 }, scale) {
   const [x, y, u, v] = points;
-  if (kind === 'arrow') {
+  const stroke = Math.max(2, Math.round(3 * scale));
+  if (kind === 'brush') {
+    const width = Math.max(2, Math.round((4 * scale * size) / 100));
+    if (points.length === 2)
+      shape('circle', { cx: x, cy: y, r: width / 2, fill: red }, undefined, parent);
+    else
+      shape(
+        'polyline',
+        {
+          points: points.join(' '),
+          fill: 'none',
+          stroke: red,
+          'stroke-width': width,
+          'stroke-linecap': 'round',
+          'stroke-linejoin': 'round',
+        },
+        undefined,
+        parent,
+      );
+  } else if (kind === 'ellipse') {
+    shape(
+      'ellipse',
+      {
+        cx: (x + u) / 2,
+        cy: (y + v) / 2,
+        rx: Math.max(0, (u - x - stroke) / 2),
+        ry: Math.max(0, (v - y - stroke) / 2),
+        stroke: red,
+        'stroke-width': stroke,
+        fill: 'none',
+      },
+      undefined,
+      parent,
+    );
+  } else if (kind === 'arrow') {
     const angle = (Math.atan2(v - y, u - x) * 180) / Math.PI;
     shape(
       'line',
@@ -1010,7 +1174,9 @@ function drawMark(parent, { kind, points }, scale) {
 function clearGesture() {
   selected = hovered = null;
   selection.hidden = true;
-  if (gesture?.kind === 'resize') showSize(step().edits.ring);
+  clearTimeout(gesture?.hold);
+  if (gesture?.draft && !preview) paint($('#base'), step(), index() + 1, 'editor');
+  if (gesture?.kind === 'resize' && gesture.id === RING) showSize(step().edits.ring);
   gesture = null;
   crop = null;
   $('#cropBar').hidden = true;
@@ -1026,63 +1192,109 @@ function selectTool(name) {
 $$('[data-tool]').forEach(
   (el) =>
     (el.onclick = () => {
-      const name = el.dataset.tool;
-      selectTool(name);
-      if (name === 'move') {
-        if (!step().edits.ring) change(() => (step().edits.ring = 100));
-        selectMark(RING);
-      }
+      selectTool(el.dataset.tool);
+      overlay.classList.remove('over-mark');
     }),
 );
 function addMark(mark) {
-  if (step().edits.marks.length >= 100) return message('每步最多添加 100 个标注', true);
+  if (step().edits.marks.length >= 100) {
+    draw();
+    return message('每步最多添加 100 个标注', true);
+  }
   change(() => step().edits.marks.push(mark));
   selectMark(step().edits.marks.length - 1);
 }
+// Drawing tools can start new shapes over older ones. Use the selection
+// tool, grab a just-created mark, or hold the pointer still before dragging.
+function canGrab(id) {
+  if (id === null || tool === 'crop') return false;
+  if (tool === 'move') return true;
+  if (id === RING) return false;
+  const kind = step().edits.marks[id].kind;
+  if (tool === 'text') return kind === 'text';
+  return tool !== 'brush' && (kind === tool || id === selected);
+}
 overlay.onpointerdown = (e) => {
-  if (e.button !== 0 || gesture || busy || writing) return;
+  if (e.button !== 0 || gesture || busy || writing || !e.isPrimary) return;
   const p = locationOf(e);
-  if (tool === 'text' || tool === 'move') {
-    const hit = hitMark(p);
-    if (hit !== null && hit !== RING && step().edits.marks[hit].kind === 'text') {
-      e.preventDefault();
-      beginText(step().edits.marks[hit].points, hit);
-      return;
-    }
-    if (tool === 'text') {
-      e.preventDefault();
-      beginText(p);
-      return;
-    }
-    selectMark(hit);
-    // A click anywhere else must never replace the recorded location.
-    if (hit !== RING) return;
-  } else clearGesture();
+  const hit = tool === 'crop' ? null : hitMark(p);
+  if (canGrab(hit)) {
+    startTransform(e, hit, 'move');
+    return;
+  }
+  if (tool === 'text') {
+    e.preventDefault();
+    beginText(p);
+    return;
+  }
+  if (tool === 'move') {
+    selectMark(null);
+    return;
+  }
+  clearGesture();
   overlay.setPointerCapture(e.pointerId);
   gesture = { kind: tool, pointer: e.pointerId, start: p, end: p, x: e.clientX, y: e.clientY };
+  if (tool === 'brush') gesture.points = p.slice();
+  if (hit !== null) {
+    const g = gesture;
+    g.hold = setTimeout(() => {
+      if (gesture !== g) return;
+      startTransform(e, hit, 'move');
+      draw();
+    }, 330);
+  }
   draw();
 };
 function updateDrag(e) {
   const dx = e.clientX - gesture.x,
     dy = e.clientY - gesture.y;
-  if (gesture.kind === 'resize') {
-    const delta = (dx + dy) / 2 / factor() / geometry[active].scale;
-    gesture.size = clamp(step().edits.ring + Math.round(delta) * 5, 50, 300);
-    showSize(gesture.size);
-  } else if (gesture.kind === 'move') {
-    const [x, y] = step().point,
-      [l, t, r, b] = bounds(step());
+  const distance = Math.hypot(dx, dy);
+  if (distance >= 4) clearTimeout(gesture.hold);
+  if (gesture.kind === 'move' || gesture.kind === 'resize') {
+    if (!gesture.moved && distance < 4) return;
     const f = factor();
-    gesture.moved ||= Math.hypot(dx, dy) >= 4;
-    if (gesture.moved)
+    if (gesture.id !== RING) {
+      if (!gesture.moved) paintWithout(gesture.id);
+      transformMark(gesture, Math.round(dx / f), Math.round(dy / f));
+    } else if (gesture.kind === 'resize') {
+      const delta = (dx + dy) / 2 / f / geometry[active].scale;
+      gesture.size = clamp(step().edits.ring + Math.round(delta) * 5, 50, 300);
+      showSize(gesture.size);
+    } else {
+      const [x, y] = step().point,
+        [l, t, r, b] = bounds(step());
       gesture.point = [clamp(x + Math.round(dx / f), l, r - 1), clamp(y + Math.round(dy / f), t, b - 1)];
-  } else gesture.end = locationOf(e);
+    }
+    gesture.moved = true;
+  } else if (gesture.kind === 'brush') {
+    const points = gesture.points;
+    const events = e.getCoalescedEvents?.() || [];
+    for (const sample of [...events, e]) {
+      const [x, y] = locationOf(sample);
+      if (x === points.at(-2) && y === points.at(-1)) continue;
+      if (points.length >= 16384) {
+        // Decimate in pairs to keep even a very long stroke inside the API limit.
+        const shorter = points.filter((_, i) => i % 4 < 2);
+        points.length = 0;
+        points.push(...shorter);
+      }
+      points.push(x, y);
+    }
+  } else {
+    gesture.end = locationOf(e);
+    if (gesture.kind === 'ellipse' && e.shiftKey) {
+      const [x, y] = gesture.start,
+        [u, v] = gesture.end;
+      const side = Math.min(Math.abs(u - x), Math.abs(v - y));
+      gesture.end = [x + Math.sign(u - x) * side, y + Math.sign(v - y) * side];
+    }
+  }
 }
 overlay.onpointermove = (e) => {
   if (!gesture) {
     if (crop || writing || tool === 'crop') return;
     const hit = hitMark(locationOf(e));
-    overlay.classList.toggle('over-ring', hit === RING);
+    overlay.classList.toggle('over-mark', canGrab(hit));
     // Keep the button reachable across the gap from a shape to its corner.
     if (hit === null && !selection.hidden) {
       const b = selection.getBoundingClientRect();
@@ -1111,16 +1323,38 @@ picture.onpointerleave = () => {
   }
 };
 overlay.onpointercancel = () => clearGesture();
+overlay.ondblclick = (e) => {
+  if (tool !== 'move' || writing || busy) return;
+  const hit = hitMark(locationOf(e));
+  const m = step().edits.marks[hit];
+  if (m?.kind === 'text') beginText(m.points, hit);
+};
 overlay.onpointerup = (e) => {
   if (gesture?.pointer !== e.pointerId) return;
   updateDrag(e);
-  const { kind, start, end, point, size } = gesture;
+  const { kind, start, end, point, size, id, draft, original, points } = gesture;
+  clearTimeout(gesture.hold);
   gesture = null;
   if (kind === 'move' || kind === 'resize') {
+    if (id !== RING) {
+      if (draft && JSON.stringify(draft) !== JSON.stringify(original))
+        change(() => (step().edits.marks[id] = draft));
+      else if (!draft && kind === 'move' && original.kind === 'text' && tool === 'text') {
+        beginText(original.points, id);
+        return;
+      } else if (draft) refresh();
+      else draw();
+      selectMark(id);
+      return;
+    }
     if (point && point.some((v, i) => v !== step().point[i])) change(() => (step().point = point));
     else if (size && size !== step().edits.ring) change(() => (step().edits.ring = size));
     else draw();
     selectMark(RING);
+    return;
+  }
+  if (kind === 'brush') {
+    addMark({ kind, points });
     return;
   }
   const rect = boxOf(start, end);

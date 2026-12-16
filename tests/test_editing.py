@@ -81,6 +81,9 @@ def test_redaction_covers_full_focus_and_embedded_images(tmp_path):
         {"kind": "mask", "points": [0, 0, 50, 30]},
         {"kind": "rect", "points": [25, 25, 180, 140]},
         {"kind": "arrow", "points": [150, 150, 60, 20]},
+        {"kind": "ellipse", "points": [110, 20, 240, 120]},
+        {"kind": "brush", "points": [150, 30]},
+        {"kind": "brush", "points": [50, 110, 150, 40, 160, 160, 200, 20]},
         {"kind": "text", "points": [230, 156], "text": "点击 OK"},
     ],
 )
@@ -150,3 +153,38 @@ def test_label_hit_box_uses_clamped_coordinates(captures):
     edited.render(None, label_boxes=boxes)
     x, y, u, v = boxes[0]
     assert 0 <= x < 319 and 0 <= y < 179 and (u, v) == (320, 180)
+
+
+@pytest.mark.parametrize(
+    "mark",
+    [
+        {"kind": "brush", "points": []},
+        {"kind": "brush", "points": [10, 20, 25]},
+        {"kind": "brush", "points": [1, 0, 320, 2]},
+        {"kind": "brush", "points": [10, 20] * 8193},
+        {"kind": "ellipse", "points": [1, 20, 1, 32]},
+        {"kind": "text", "points": [30, 30], "text": "x", "size": 401},
+        {"kind": "text", "points": [30, 30], "text": "x", "size": False},
+    ],
+)
+def test_reject_bad_mark_geometry(mark):
+    with pytest.raises(ValueError):
+        parse_edits({"marks": [mark]}, (320, 180))
+
+
+def test_scaled_text_and_stroke_under_mask(captures):
+    boxes = []
+    for size in (75, 200):
+        marks = [
+            {"kind": "mask", "points": [140, 130, 170, 158]},
+            {"kind": "text", "points": [5, 5], "text": "Click", "size": size},
+            {"kind": "brush", "points": [50, 140, 220, 140], "size": size},
+        ]
+        edited = replace(captures[1], edits=parse_edits({"marks": marks}, (320, 180)))
+        labels = {}
+        image = edited.render(None, label_boxes=labels)
+        boxes.append(labels[1])
+        assert image.getpixel((150, 140)) == ImageColor.getrgb(MASK)
+        assert image.getpixel((100, 140)) == (237, 36, 54)
+        assert (image.getpixel((100, 143)) == (237, 36, 54)) == (size == 200)
+    assert boxes[0][2] < boxes[1][2] and boxes[0][3] < boxes[1][3]

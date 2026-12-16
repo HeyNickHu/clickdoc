@@ -62,6 +62,29 @@ def run(root, browser):
             ready()
             expect(get("#marks .mark")).to_have_count(4)
 
+        def transform(kind, x, y):
+            hover(x, y)
+            handle = get("#resizeMark")
+            expect(handle).to_have_attribute("aria-label", "缩放" + kind)
+            frame = get("#selection")
+            before = frame.bounding_box()
+            drag(x, y, x + 0.025, y + 0.045)
+            ready()
+            moved = frame.bounding_box()
+            assert moved["x"] > before["x"] + 10 and moved["y"] > before["y"] + 10, kind
+            corner = handle.bounding_box()
+            page.mouse.move(corner["x"] + 7, corner["y"] + 7)
+            page.mouse.down()
+            page.mouse.move(corner["x"] + 35, corner["y"] + 29, steps=6)
+            page.mouse.up()
+            ready()
+            after = frame.bounding_box()
+            assert after["width"] > moved["width"] + 8, kind
+            if kind == "打码":
+                get("#undo").click()
+                get("#undo").click()
+                ready()
+
         try:
             page.goto(server.url)
             ready()
@@ -74,7 +97,7 @@ def run(root, browser):
             expect(ring).to_have_attribute("cy", "114")
             expect(get("#undo")).to_be_disabled()
 
-            handle = get("#resizeRing").bounding_box()
+            handle = get("#resizeMark").bounding_box()
             page.mouse.move(handle["x"] + 7, handle["y"] + 7)
             page.mouse.down()
             page.mouse.move(handle["x"] + 25, handle["y"] + 25, steps=6)
@@ -155,7 +178,60 @@ def run(root, browser):
             remove_and_undo("矩形", 0.34, 0.1)
             remove_and_undo("打码", 0.39, 0.3)
             remove_and_undo("箭头", 0.73, 0.11)
+            # Consecutive clicks move an empty input or commit and start another.
+            expect(get("[data-tool=text]")).to_have_attribute("aria-pressed", "true")
+            drag(0.22, 0.75, 0.22, 0.75)
+            first = editor.bounding_box()
+            drag(0.54, 0.75, 0.54, 0.75)
+            expect(editor).to_be_focused()
+            assert editor.bounding_box()["x"] > first["x"] + 100
+            expect(get("#marks .mark")).to_have_count(4)
+            editor.fill("连续输入")
+            drag(0.22, 0.75, 0.22, 0.75)
+            expect(editor).to_be_focused()
+            expect(editor).to_have_value("")
+            expect(get("#marks")).to_contain_text("连续输入")
+            editor.fill("第二处")
+            editor.press("Enter")
+            expect(get("#marks .mark")).to_have_count(6)
+            expect(get("[data-tool=text]")).to_have_attribute("aria-pressed", "true")
+
+            get("[data-tool=ellipse]").click()
+            page.keyboard.down("Shift")
+            drag(0.23, 0.48, 0.33, 0.62)
+            page.keyboard.up("Shift")
+            ready()
+            circle = get("#selection").bounding_box()
+            assert abs(circle["width"] - circle["height"]) < 1
+            get("[data-tool=brush]").click()
+            hover(0.55, 0.45)
+            page.mouse.down()
+            hover(0.62, 0.57)
+            hover(0.69, 0.45)
+            page.mouse.up()
+            ready()
+            expect(get("#marks .mark")).to_have_count(8)
+            # Long-press an existing mark without changing drawing tools.
+            hover(0.27, 0.55)
+            box = get("#overlay").bounding_box()
+            page.mouse.down()
+            expect(get("#selection")).to_be_visible()
+            expect(get("#resizeMark")).to_have_attribute("aria-label", "缩放圆形")
+            page.mouse.move(
+                box["x"] + box["width"] * 0.32, box["y"] + box["height"] * 0.57, steps=6
+            )
+            page.mouse.up()
+            ready()
+            expect(get("#marks .mark")).to_have_count(8)
+            get("#undo").click()
+            ready()
             get("[data-tool=move]").click()
+            transform("矩形", 0.31, 0.10)
+            transform("圆形", 0.27, 0.55)
+            transform("画笔", 0.62, 0.57)
+            transform("箭头", 0.73, 0.11)
+            transform("文字", 0.65, 0.15)
+            transform("打码", 0.39, 0.3)
             drag(0.86, 0.1, 0.81, 0.09)
             assert float(ring.get_attribute("cx")) < 1500
             get("#resetPoint").click()
@@ -171,7 +247,13 @@ def run(root, browser):
             get("#redo").click()
             ready()
             assert get("#base").evaluate("i=>i.naturalWidth") < 1800
+            # Draw and transform on a cropped, zoomed canvas. The top-left
+            # anchor of the final brush stroke is checked in the exported PNG.
             get("#plus").click()
+            get("[data-tool=brush]").click()
+            drag(0.39, 0.49, 0.45, 0.55)
+            get("[data-tool=move]").click()
+            transform("画笔", 0.42, 0.52)
             get("#fit").click()
             page.keyboard.press("ArrowDown")
             expect(get("#position")).to_have_text("02 / 05")
@@ -226,6 +308,11 @@ def run(root, browser):
     with Image.open(root / "out/assets/step_01.png") as full:
         assert not ImageChops.difference(full, preview).getbbox()
         assert full.getpixel((410, 337)) == (23, 28, 27)
+        x, y = round(0.415 * full.width), round(0.535 * full.height)
+        assert any(
+            color == (237, 36, 54)
+            for _, color in full.crop((x - 2, y - 2, x + 3, y + 3)).getcolors()
+        )
     assert "Private window" not in md.split("## 2.")[0]
     assert (root / "out/assets/step_01.png").read_bytes() == base64.b64decode(
         get("img").first.get_attribute("src").split(",")[1]
