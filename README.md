@@ -17,7 +17,9 @@ clickdoc 在每次有效点击时截取目标窗口，自动圈出点击位置�
 
 适用于 **Apple 芯片（M 系列）和 macOS 13 或更高版本**。在  →「关于本机」中查看芯片类型。安装包内置 Python，全程可用图形界面完成。Intel Mac 请使用下方的命令行版本。
 
-**1. 下载并安装**　[下载 clickdoc v0.5.0 DMG](https://github.com/HeyNickHu/clickdoc/releases/download/v0.5.0/clickdoc-0.5.0-macos-arm64.dmg) · [SHA-256 校验文件](https://github.com/HeyNickHu/clickdoc/releases/download/v0.5.0/clickdoc-0.5.0-macos-arm64.dmg.sha256)
+**1. 下载并安装**
+
+**[⬇ 下载 clickdoc v0.5.0 DMG](https://github.com/HeyNickHu/clickdoc/releases/download/v0.5.0/clickdoc-0.5.0-macos-arm64.dmg)**
 
 打开下载的 DMG，将左侧的 **clickdoc** 拖到右侧的 **Applications（应用程序）**。复制完成后推出磁盘映像，从「应用程序」打开 clickdoc。
 
@@ -72,3 +74,16 @@ ruff check src tests packaging
 [浏览器测试](docs/guide.zh-CN.md#开发和测试) · [macOS 构建与升级](docs/macos-release.md) · [报告问题](https://github.com/HeyNickHu/clickdoc/issues) · [MIT 许可](LICENSE)
 
 由 [HeyNickHu](https://github.com/HeyNickHu) 发起，开发与测试得到 [Codex](https://github.com/codex) 协助。
+
+<details>
+<summary>高级选项 · 校验 Mac 安装包（可选）</summary>
+
+安装只需下载 DMG。如果想在安装前检查文件完整性，请将 [SHA-256 校验文件](https://github.com/HeyNickHu/clickdoc/releases/download/v0.5.0/clickdoc-0.5.0-macos-arm64.dmg.sha256) 和 DMG 放在同一文件夹中，保留原文件名。在该文件夹打开终端，运行以下命令。
+
+```bash
+shasum -a 256 -c clickdoc-0.5.0-macos-arm64.dmg.sha256
+```
+
+显示 `OK` 表示校验通过。若校验失败，请停止安装并从 GitHub 重新下载。
+
+</details>
