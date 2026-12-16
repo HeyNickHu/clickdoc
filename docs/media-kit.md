@@ -12,7 +12,7 @@
 | 应用图标 · App icon | [PNG](../src/clickdoc/reviewer/app.png) |
 | 30 秒中英字幕演示 · 30-second demo | [MP4](https://raw.githubusercontent.com/HeyNickHu/clickdoc/main/docs/clickdoc-demo.mp4) · [GIF](walkthrough.gif) |
 | 编辑器 · Editor | [浅色 Light](editor.png) · [深色 Dark](editor-dark.png) · [PDF 预览 Preview](pdf-preview.png) |
-| 导出样例 · Sample guide in Chinese | [PDF](https://github.com/HeyNickHu/clickdoc/releases/download/v0.5.0/clickdoc-example.pdf) · [HTML](https://github.com/HeyNickHu/clickdoc/releases/download/v0.5.0/clickdoc-example.html) · [Markdown + images](https://github.com/HeyNickHu/clickdoc/releases/download/v0.5.0/clickdoc-example-markdown.zip) |
+| 导出样例 · Sample guide in Chinese | [PDF](https://github.com/HeyNickHu/clickdoc/releases/download/v0.5.1/clickdoc-example.pdf) · [HTML](https://github.com/HeyNickHu/clickdoc/releases/download/v0.5.1/clickdoc-example.html) · [Markdown + images](https://github.com/HeyNickHu/clickdoc/releases/download/v0.5.1/clickdoc-example-markdown.zip) |
 
 ## 中文介绍
 
@@ -39,6 +39,6 @@ ClickDoc is free and open source. Capture, editing and export run locally withou
 | Python 包与命令 · Package and command | `clickdoc` · `clickdoc record` |
 | 项目备份 · Project backup | `.clickdoc` |
 
-演示使用虚构的 Orbit 看板和示例路径，倒计时与悬浮条按 Mac 版界面还原。v0.5.0 安装包仍显示旧名称 `clickdoc`，未经 Apple 公证。请参阅[首次打开说明](../README.md#安装-mac-版)。
+演示使用虚构的 Orbit 看板和示例路径，倒计时与悬浮条按 Mac 版界面还原。社区版使用临时签名，未经 Apple 公证。请参阅[首次打开说明](../README.md#安装-mac-版)。
 
-The demo uses a fictional Orbit board, sample paths and recreations of the Mac countdown and toolbar. The v0.5.0 download still displays the original lowercase name and has not been notarized by Apple. See the [installation notes](../README.en.md#install-on-mac).
+The demo uses a fictional Orbit board, sample paths and recreations of the Mac countdown and toolbar. The community build uses an ad hoc signature and has not been notarized by Apple. See the [installation notes](../README.en.md#install-on-mac).

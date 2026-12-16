@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "clickdoc"
-version = "0.5.0"
+version = "0.5.1"
 description = "Turn local clicks into illustrated Markdown, offline HTML and PDF guides"
 readme = "README.md"
 requires-python = ">=3.10"
@@ -31,7 +31,7 @@ clickdoc = "clickdoc.cli:app"
 test = ["pytest>=8", "ruff>=0.9"]
 
 [tool.clickdoc]
-build = 5009
+build = 5010
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/clickdoc"]

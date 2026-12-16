@@ -2,16 +2,16 @@
   <h1><img src="src/clickdoc/reviewer/app.png" width="42" align="middle" alt=""> ClickDoc</h1>
   <p><strong>Turn clicks into step-by-step guides.</strong></p>
   <p>Each recorded click gets a screenshot, a red ring and a step number. Everything runs locally, without an account or AI service.</p>
-  <a href="https://github.com/HeyNickHu/clickdoc/releases/download/v0.5.0/clickdoc-0.5.0-macos-arm64.dmg"><img src="docs/download-mac-en.svg" width="220" alt="Download ClickDoc v0.5.0 for Mac (DMG)"></a>
-  <p>Apple silicon · macOS 13+ · v0.5.0 · <a href="#install-on-mac">First launch</a></p>
-  <p><a href="README.md">简体中文</a> · <a href="#cli-installation">Cross-platform CLI</a> · <a href="https://github.com/HeyNickHu/clickdoc/releases/download/v0.5.0/clickdoc-example.pdf">Sample PDF</a> · <a href="docs/guide.zh-CN.md">Manual (Chinese)</a> · <a href="CHANGELOG.md">Changelog</a> · <a href="LICENSE">MIT</a></p>
+  <a href="https://github.com/HeyNickHu/clickdoc/releases/download/v0.5.1/clickdoc-0.5.1-macos-arm64.dmg"><img src="docs/download-mac-en.svg" width="220" alt="Download ClickDoc v0.5.1 for Mac (DMG)"></a>
+  <p>Apple silicon · macOS 13+ · v0.5.1 · <a href="#install-on-mac">First launch</a></p>
+  <p><a href="README.md">简体中文</a> · <a href="#cli-installation">Cross-platform CLI</a> · <a href="https://github.com/HeyNickHu/clickdoc/releases/download/v0.5.1/clickdoc-example.pdf">Sample PDF</a> · <a href="docs/guide.zh-CN.md">Manual (Chinese)</a> · <a href="CHANGELOG.md">Changelog</a> · <a href="LICENSE">MIT</a></p>
 </div>
 
 **30-second demo** · Watch three clicks on a task board turn into three numbered steps, then edit and export the guide.
 
 ![Select the Orbit window, create a task after the countdown, stop recording from the floating toolbar, rename a step, draw an arrow, preview the guide and export Markdown, HTML and PDF](docs/walkthrough.gif)
 
-**Download the sample guide** · [PDF (3 pages)](https://github.com/HeyNickHu/clickdoc/releases/download/v0.5.0/clickdoc-example.pdf) · [Standalone HTML](https://github.com/HeyNickHu/clickdoc/releases/download/v0.5.0/clickdoc-example.html) · [Markdown and images (ZIP)](https://github.com/HeyNickHu/clickdoc/releases/download/v0.5.0/clickdoc-example-markdown.zip)
+**Download the sample guide** · [PDF (3 pages)](https://github.com/HeyNickHu/clickdoc/releases/download/v0.5.1/clickdoc-example.pdf) · [Standalone HTML](https://github.com/HeyNickHu/clickdoc/releases/download/v0.5.1/clickdoc-example.html) · [Markdown and images (ZIP)](https://github.com/HeyNickHu/clickdoc/releases/download/v0.5.1/clickdoc-example-markdown.zip)
 
 Pick any format to see the finished task creation guide in Chinese. No installation required. For Markdown, unzip the archive and keep `README.md` next to `assets/`.
 
@@ -25,15 +25,15 @@ Requires **Apple silicon (M series) and macOS 13 or later**. Check your chip in 
 
 **1. Download and install**
 
-The v0.5.0 download still shows the original lowercase name `clickdoc` in Finder and System Settings.
-
-**[⬇ Download the ClickDoc v0.5.0 DMG](https://github.com/HeyNickHu/clickdoc/releases/download/v0.5.0/clickdoc-0.5.0-macos-arm64.dmg)**
+**[⬇ Download the ClickDoc v0.5.1 DMG](https://github.com/HeyNickHu/clickdoc/releases/download/v0.5.1/clickdoc-0.5.1-macos-arm64.dmg)**
 
 Open the DMG and drag **ClickDoc** onto **Applications**. Once copying finishes, eject the disk image and launch ClickDoc from Applications.
 
+To upgrade, quit `clickdoc.app` and replace it in the same folder. Keep only one copy. macOS may ask you to grant permissions again.
+
 <p align="center"><img src="docs/mac-install.png" width="560" alt="Installation diagram showing ClickDoc on the left and Applications on the right"></p>
 
-**2. First launch**　This community build uses an ad hoc signature and has not been notarized by Apple. If macOS cannot verify the developer or check the app, first confirm you have an unmodified copy from [this project's GitHub Releases](https://github.com/HeyNickHu/clickdoc/releases/tag/v0.5.0). Only if you trust the download, go to **System Settings → Privacy &amp; Security**, find ClickDoc, select **Open Anyway** and confirm. Stop if macOS reports malware, the file is damaged or the checksum differs. [Apple's instructions](https://support.apple.com/en-us/102445)
+**2. First launch**　This community build uses an ad hoc signature and has not been notarized by Apple. If macOS cannot verify the developer or check the app, first confirm you have an unmodified copy from [this project's GitHub Releases](https://github.com/HeyNickHu/clickdoc/releases/tag/v0.5.1). Only if you trust the download, go to **System Settings → Privacy &amp; Security**, find ClickDoc, select **Open Anyway** and confirm. Stop if macOS reports malware, the file is damaged or the checksum differs. [Apple's instructions](https://support.apple.com/en-us/102445)
 
 **3. Enable recording**　Choose **新建录制** (New recording). Use each **前往设置** button to grant ClickDoc Accessibility and Screen Recording (Screen &amp; System Audio Recording on some versions). Return to ClickDoc and choose **重新检查**. Quit and reopen if prompted. Editing existing projects does not require these permissions.
 
@@ -123,10 +123,10 @@ Created by [HeyNickHu](https://github.com/HeyNickHu) with development and testin
 <details>
 <summary>Advanced options · Verify the Mac installer (optional)</summary>
 
-You only need the DMG to install ClickDoc. To verify the download before installing, save the [SHA-256 checksum file](https://github.com/HeyNickHu/clickdoc/releases/download/v0.5.0/clickdoc-0.5.0-macos-arm64.dmg.sha256) in the same folder as the DMG. Keep both original filenames. Open Terminal in that folder and run the following command.
+You only need the DMG to install ClickDoc. To verify the download before installing, save the [SHA-256 checksum file](https://github.com/HeyNickHu/clickdoc/releases/download/v0.5.1/clickdoc-0.5.1-macos-arm64.dmg.sha256) in the same folder as the DMG. Keep both original filenames. Open Terminal in that folder and run the following command.
 
 ```bash
-shasum -a 256 -c clickdoc-0.5.0-macos-arm64.dmg.sha256
+shasum -a 256 -c clickdoc-0.5.1-macos-arm64.dmg.sha256
 ```
 
 `OK` means the checksum matches. If verification fails, stop the installation and download the files again from GitHub.
