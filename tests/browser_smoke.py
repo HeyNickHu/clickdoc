@@ -33,6 +33,7 @@ def run(root, browser):
 
         def ready():
             expect(get("#picture")).to_be_visible()
+            expect(get("#base")).not_to_have_attribute("aria-busy", "true")
             get("#base").evaluate("i=>i.decode()")
 
         def drag(x1, y1, x2, y2):
@@ -96,9 +97,28 @@ def run(root, browser):
             get("#name").fill("点击新建项目")
             get("#desc").fill("在工作台右上角，点击「New project」。")
             get("#window").fill("")
-            get("[data-tool=mask]").click()
-            drag(0.35, 0.26, 0.43, 0.38)
+            # Hold the next render until we have inspected the intermediate
+            # frame. Both images must stay visible under immediate redactions.
+            images = [get("#base"), get(".thumb img").first]
+            for image in images:
+                expect(image).to_have_attribute("src", re.compile("blob:.*"))
+                expect(image).not_to_have_attribute("aria-busy", "true")
+            before = [image.get_attribute("src") for image in images]
+            with server.preview_slots, server.preview_slots:
+                get("[data-tool=mask]").click()
+                drag(0.35, 0.26, 0.43, 0.38)
+                for image, url in zip(images, before):
+                    expect(image).to_have_attribute("aria-busy", "true")
+                    expect(image).to_be_visible()
+                    expect(image).to_have_attribute("src", url)
+                expect(get("#loading")).to_be_hidden()
+                expect(get("#picture .pending-marks rect")).to_be_visible()
+                expect(get(".thumb .pending-marks rect").first).to_be_visible()
             ready()
+            for image, url in zip(images, before):
+                expect(image).not_to_have_attribute("aria-busy", "true")
+                assert image.get_attribute("src") != url
+            expect(get(".pending-marks")).to_have_count(0)
             get("[data-tool=arrow]").click()
             drag(0.6, 0.17, 0.75, 0.1)
             ready()
@@ -118,10 +138,15 @@ def run(root, browser):
             ready()
             get('[aria-label="修改标注文字"]').click()
             get("#labelText").fill("新建项目")
-            editor.press("Enter")
-            ready()
-            drag(0.65, 0.15, 0.65, 0.15)
-            expect(editor).to_have_value("新建项目")
+            # Re-open the new text before Pillow returns the final metrics.
+            with server.preview_slots, server.preview_slots:
+                editor.press("Enter")
+                label = get("#picture .pending-marks text")
+                expect(label).to_have_text("新建项目")
+                box = label.bounding_box()
+                page.mouse.click(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+                expect(editor).to_be_focused()
+                expect(editor).to_have_value("新建项目")
             editor.fill("取消")
             editor.press("Escape")
             ready()

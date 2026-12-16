@@ -89,54 +89,143 @@ async function post(route, body, signal) {
   return r;
 }
 
-// Keep only the current blobs. When history or selection changes, late responses
-// must never overwrite newer images (especially a recently redacted step).
+// Keep the current frame visible until its replacement has decoded. Never
+// reuse pixels across steps or crops, or let a late response win a race.
 const requests = new Map();
-function release(img, keepFrame = false) {
+function release(img) {
   const req = requests.get(img);
   if (!req) return;
   req.controller.abort();
   if (req.url) URL.revokeObjectURL(req.url);
+  req.cover?.remove();
   requests.delete(img);
-  if (!keepFrame) img.removeAttribute('src');
+  img.removeAttribute('src');
+  img.removeAttribute('aria-busy');
 }
+
+// Provide an immediate label and hit area. Pillow's actual bounds replace
+// this estimate when the local renderer finishes, including at image edges.
+function pendingLabel(svg, mark, { width, height, scale }) {
+  const lines = mark.text.split('\n');
+  const size = Math.max(12, Math.round(18 * scale)),
+    pad = Math.round(6 * scale);
+  const ctx = document.createElement('canvas').getContext('2d');
+  ctx.font = size + 'px sans-serif';
+  const w = Math.max(...lines.map((line) => ctx.measureText(line).width)) + 2 * pad;
+  const h = lines.length * (size + 4) - 4 + 2 * pad;
+  const x = clamp(mark.points[0], 0, Math.max(0, width - w));
+  const y = clamp(mark.points[1], 0, Math.max(0, height - h));
+  labelBoxes.set(JSON.stringify(mark), [x, y, x + w, y + h]);
+  shape('rect', { x, y, width: w, height: h, rx: pad, fill: '#124f41' }, undefined, svg);
+  lines.forEach((line, i) =>
+    shape(
+      'text',
+      {
+        x: x + pad,
+        y: y + pad + size * 0.85 + i * (size + 4),
+        'font-size': size,
+        'font-family': 'sans-serif',
+        fill: 'white',
+      },
+      line,
+      svg,
+    ),
+  );
+}
+
+// Keep newly drawn shapes visible between pointerup and the PNG swap.
+// In particular, never uncover a new redaction, even in the thumbnail.
+function pendingLayer(img, s, editor, displayed) {
+  const pending = s.edits.marks.filter(
+    (m) => (editor || m.kind === 'mask') && !displayed.has(JSON.stringify(m)),
+  );
+  if (!pending.length) return null;
+  const [l, t, r, b] = bounds(s);
+  const svg = document.createElementNS(overlay.namespaceURI, 'svg');
+  svg.setAttribute('viewBox', [l, t, r - l, b - t].join(' '));
+  svg.setAttribute('aria-hidden', 'true');
+  svg.classList.add('pending-marks');
+  for (const mark of pending) {
+    if (mark.kind === 'text') pendingLabel(svg, mark, geometry[s.id]);
+    else if (mark.kind !== 'mask') drawMark(svg, mark, geometry[s.id].scale);
+  }
+  // Masks must stay above pending arrows and rectangles.
+  for (const mark of s.edits.marks) {
+    if (mark.kind === 'mask') drawMark(svg, mark, geometry[s.id].scale);
+  }
+  img.after(svg);
+  return svg;
+}
+
 function paint(img, s, number, mode) {
-  const key = JSON.stringify([
+  const editor = mode === 'editor';
+  const edits = editor ? [s.edits.crop, s.edits.marks] : s.edits;
+  const key = JSON.stringify([s.id, mode, editor ? null : [number, s.point], edits]);
+  const previous = requests.get(img);
+  if (previous?.key === key) return;
+  const canCover = editor || mode === 'thumb';
+  const frameKey = JSON.stringify([
     s.id,
     mode,
-    mode === 'editor' ? 0 : number,
-    mode === 'editor' ? null : s.point,
-    mode === 'editor' ? [s.edits.crop, s.edits.marks] : s.edits,
+    s.edits.crop,
+    canCover ? null : s.edits.marks.filter((m) => m.kind === 'mask'),
   ]);
-  if (requests.get(img)?.key === key) return;
-  // While replacing an existing text label, leave the decoded screenshot
-  // under the input until the version without its old lettering arrives.
-  const replacingLabel = mode === 'editor' && !!writing && picture.style.visibility === 'visible';
-  release(img, replacingLabel);
-  const req = { key, controller: new AbortController() };
+  const reuse = previous?.url && previous.frameKey === frameKey;
+  if (reuse) {
+    previous.controller.abort();
+    previous.cover?.remove();
+  } else release(img);
+  const req = {
+    key,
+    frameKey,
+    controller: new AbortController(),
+    url: reuse ? previous.url : null,
+    displayed: reuse ? previous.displayed : new Set(),
+    cover: reuse && canCover ? pendingLayer(img, s, editor, previous.displayed) : null,
+  };
+  const rendered = s.edits.marks.map((m) => JSON.stringify(m));
   requests.set(img, req);
-  const editor = mode === 'editor';
-  if (editor) {
-    // Preserve the scroll position of a zoomed image while edits are rendered.
-    labelBoxes = {};
-    if (!replacingLabel) picture.style.visibility = 'hidden';
-    $('#loading').hidden = replacingLabel;
+  img.setAttribute('aria-busy', 'true');
+  if (editor && !reuse) {
+    labelBoxes.clear();
+    picture.style.visibility = 'hidden';
+    $('#loading').hidden = false;
     $('#loading').textContent = '正在载入截图…';
   }
   async function load() {
     const r = await post('render', { step: s, number, mode }, req.controller.signal);
     const blob = await r.blob();
     if (requests.get(img) !== req) return;
-    req.url = URL.createObjectURL(blob);
-    img.src = req.url;
-    await img.decode();
-    if (requests.get(img) !== req) return;
-    if (editor) {
-      labelBoxes = JSON.parse(r.headers.get('X-Label-Boxes') || '{}');
-      $('#loading').hidden = true;
-      picture.hidden = false;
-      picture.style.visibility = 'visible';
-      layout();
+    const next = new Image();
+    const url = URL.createObjectURL(blob);
+    try {
+      next.src = url;
+      await next.decode();
+      if (requests.get(img) !== req) return;
+      const old = req.url;
+      img.src = url;
+      req.url = url;
+      req.displayed = new Set(rendered);
+      if (old) URL.revokeObjectURL(old);
+      await img.decode();
+      if (requests.get(img) !== req) return;
+      req.cover?.remove();
+      req.cover = null;
+      img.removeAttribute('aria-busy');
+      if (editor) {
+        // Keep hit boxes for unchanged text while the next image loads.
+        // Indices can shift on delete, and the input temporarily hides one label.
+        if (!writing) {
+          const boxes = JSON.parse(r.headers.get('X-Label-Boxes') || '{}');
+          labelBoxes = new Map(Object.entries(boxes).map(([i, box]) => [rendered[i], box]));
+        }
+        $('#loading').hidden = true;
+        picture.hidden = false;
+        picture.style.visibility = 'visible';
+        layout();
+      }
+    } finally {
+      if (req.url !== url) URL.revokeObjectURL(url);
     }
   }
   load().catch((err) => {
@@ -316,7 +405,7 @@ function renderList() {
       row = document.createElement('div');
       row.dataset.id = s.id;
       row.innerHTML =
-        '<span class="ordinal"></span><div class="thumb"><img alt="" draggable="false"><span></span></div><button class="grip" title="拖动排序">' +
+        '<span class="ordinal"></span><div class="thumb"><div class="miniature"><img alt="" draggable="false"></div><span></span></div><button class="grip" title="拖动排序">' +
         icon('grip') +
         '</button><input type="checkbox">';
       const check = row.querySelector('input');
@@ -359,10 +448,9 @@ function renderList() {
     img.dataset.view = 'thumb';
     const version = JSON.stringify([i, s.point, s.edits]);
     if (img.dataset.version !== version) {
-      release(img);
       img.dataset.version = version;
-      lazy.unobserve(img);
-      lazy.observe(img);
+      if (requests.has(img)) paint(img, s, i + 1, 'thumb');
+      else lazy.observe(img);
     }
   });
   existing.forEach((row) => {
@@ -414,13 +502,13 @@ const RING = -1;
 let selected = null,
   hovered = null,
   ringBounds,
-  labelBoxes = {},
+  labelBoxes = new Map(),
   writing = null;
 
 function markBox(id) {
   if (id === RING) return ringBounds;
   const mark = step().edits.marks[id];
-  if (mark.kind === 'text') return labelBoxes[id];
+  if (mark.kind === 'text') return labelBoxes.get(JSON.stringify(mark));
   if (mark.kind === 'arrow') return boxOf(mark.points.slice(0, 2), mark.points.slice(2));
   return mark.points;
 }
@@ -561,7 +649,7 @@ function beginText(point, id = null) {
   selectTool('text');
   const s = step(),
     mark = s.edits.marks[id];
-  writing = { point, id, anchor: labelBoxes[id] || point };
+  writing = { point, id, anchor: labelBoxes.get(JSON.stringify(mark)) || point };
   input.value = mark?.text || '';
   input.hidden = false;
   // Hide the original lettering while typing without altering its undo history.
@@ -730,11 +818,11 @@ function boxOf(a, b) {
     Math.max(a[1], b[1]) + 1,
   ];
 }
-function shape(tag, attrs, text) {
+function shape(tag, attrs, text, parent = overlay) {
   const el = document.createElementNS('http://www.w3.org/2000/svg', tag);
   for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v);
   if (text !== undefined) el.textContent = text;
-  overlay.append(el);
+  parent.append(el);
 }
 let badgePosition;
 function ringRadius() {
@@ -875,26 +963,48 @@ function draw() {
       'vector-effect': 'non-scaling-stroke',
       fill: 'none',
     });
-  } else if (kind === 'arrow') {
-    const [x1, y1] = gesture.start,
-      [x2, y2] = gesture.end;
-    const angle = (Math.atan2(y2 - y1, x2 - x1) * 180) / Math.PI;
-    shape('line', { x1, y1, x2, y2, stroke: red, 'stroke-width': 3 * scale });
-    shape('path', {
-      d: 'M0 0L-16 -8V8Z',
-      transform: 'translate(' + x2 + ' ' + y2 + ') rotate(' + angle + ') scale(' + scale + ')',
-      fill: red,
-    });
   } else {
-    shape('rect', {
-      x: a,
-      y: d,
-      width: u - a,
-      height: v - d,
-      stroke: kind === 'mask' ? 'none' : red,
-      fill: kind === 'mask' ? '#171c1b' : 'none',
-      'stroke-width': 3 * scale,
-    });
+    const points = kind === 'arrow' ? [...gesture.start, ...gesture.end] : [a, d, u, v];
+    drawMark(overlay, { kind, points }, scale);
+  }
+}
+function drawMark(parent, { kind, points }, scale) {
+  const [x, y, u, v] = points;
+  if (kind === 'arrow') {
+    const angle = (Math.atan2(v - y, u - x) * 180) / Math.PI;
+    shape(
+      'line',
+      { x1: x, y1: y, x2: u, y2: v, stroke: red, 'stroke-width': 3 * scale },
+      undefined,
+      parent,
+    );
+    shape(
+      'path',
+      {
+        d: 'M0 0L-16 -8V8Z',
+        transform: 'translate(' + u + ' ' + v + ') rotate(' + angle + ') scale(' + scale + ')',
+        fill: red,
+      },
+      undefined,
+      parent,
+    );
+  } else {
+    const mask = kind === 'mask';
+    shape(
+      'rect',
+      {
+        x,
+        y,
+        width: u - x,
+        height: v - y,
+        stroke: mask ? '#171c1b' : red,
+        fill: mask ? '#171c1b' : 'none',
+        'stroke-width': mask ? 1 : 3 * scale,
+        'vector-effect': mask ? 'non-scaling-stroke' : 'none',
+      },
+      undefined,
+      parent,
+    );
   }
 }
 function clearGesture() {
