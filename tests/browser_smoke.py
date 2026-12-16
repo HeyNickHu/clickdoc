@@ -203,6 +203,49 @@ def run(root, browser):
             thick.click()
             expect(blue).to_have_attribute("aria-pressed", "true")
             expect(thick).to_have_attribute("aria-pressed", "true")
+            # The first resize used to wrap the footer and recenter the image.
+            page.set_viewport_size({"width": 820, "height": 700})
+            get("[data-tool=move]").click()
+            hover(0.8, 0.77)
+            base = get("#base")
+            initial_box = base.bounding_box()
+            initial_src = base.get_attribute("src")
+            corner = get("#resizeMark").bounding_box()
+            page.mouse.move(corner["x"] + 7, corner["y"] + 7)
+            page.mouse.down()
+            page.mouse.move(corner["x"] + 27, corner["y"] + 20, steps=6)
+            assert base.bounding_box() == initial_box
+            page.mouse.up()
+            ready()
+            assert base.bounding_box() == initial_box
+            expect(base).to_have_attribute("src", initial_src)
+            get("#undo").click()
+            page.set_viewport_size({"width": 1440, "height": 890})
+            # Select an existing rectangle with the ellipse tool. Its styles
+            # should be shown without changing the next ellipse's defaults.
+            ellipse = get("[data-tool=ellipse]")
+            ellipse.click()
+            drag(0.8, 0.77, 0.8, 0.77)
+            expect(frame).to_have_attribute("data-label", "矩形 02")
+            expect(ellipse).to_have_attribute("aria-pressed", "true")
+            expect(blue).to_have_attribute("aria-pressed", "true")
+            expect(thick).to_have_attribute("aria-pressed", "true")
+            drag(0.8, 0.77, 0.83, 0.8)
+            expect(get("#marks .mark")).to_have_count(1)
+            expect(ellipse).to_have_attribute("aria-pressed", "true")
+            drag(0.42, 0.44, 0.6, 0.62)
+            expect(get("#artwork ellipse")).to_have_attribute("stroke", "#ed2436")
+            hover(0.8, 0.8)
+            page.keyboard.down("Alt")
+            page.mouse.down()
+            page.keyboard.up("Alt")
+            hover(0.85, 0.85)
+            page.mouse.up()
+            expect(get("#artwork ellipse")).to_have_count(2)
+            for _ in range(3):
+                get("#undo").click()
+            second_rect.click()
+            expect(ellipse).to_have_attribute("aria-pressed", "true")
             page.keyboard.press("Control+d")
             expect(frame).to_have_attribute("data-label", "矩形 03")
             left = frame.bounding_box()["x"]
@@ -223,7 +266,14 @@ def run(root, browser):
             get("#name").press("ArrowLeft")
             expect(get("#position")).to_have_text("02 / 05")
             get("[data-tool=text]").click()
+            # The crop moved the click marker to this point. It takes priority
+            # even with text active, unless Alt is held at pointerdown.
             drag(0.32, 0.35, 0.32, 0.35)
+            expect(get("#labelText")).to_be_hidden()
+            expect(get("#resizeMark")).to_have_attribute("aria-label", "缩放点击圈")
+            page.keyboard.down("Alt")
+            drag(0.32, 0.35, 0.32, 0.35)
+            page.keyboard.up("Alt")
             get("#labelText").fill("输入中的文字")
             get('[aria-label="绿色"]').click()
             expect(get("#labelText")).to_be_focused()
@@ -365,9 +415,10 @@ def run(root, browser):
             expect(get("#marks .mark")).to_have_count(8)
             get('[aria-label="定位画笔 01"]').hover()
             expect(get("#overlay .path-highlight polyline")).to_be_visible()
-            # Long-press an existing mark without changing drawing tools.
+            # A brush drag inside an existing ellipse moves it immediately.
             hover(0.27, 0.55)
             expect(get("#overlay .path-highlight")).to_have_count(0)
+            expect(get("#overlay")).to_have_css("cursor", "grab")
             box = get("#overlay").bounding_box()
             page.mouse.down()
             expect(get("#selection")).to_be_visible()
@@ -380,13 +431,26 @@ def run(root, browser):
             expect(get("#marks .mark")).to_have_count(8)
             get("#undo").click()
             ready()
-            get("[data-tool=move]").click()
-            transform("矩形", 0.31, 0.10)
-            transform("圆形", 0.27, 0.55)
-            transform("画笔", 0.62, 0.57)
-            transform("箭头", 0.73, 0.11)
-            transform("文字", 0.65, 0.15)
-            transform("打码", 0.39, 0.3)
+            get("[data-tool=rect]").click()
+            hover(0.65, 0.15)
+            page.mouse.down(click_count=2)
+            page.mouse.up(click_count=2)
+            expect(editor).to_be_focused()
+            editor.press("Escape")
+            expect(get("[data-tool=rect]")).to_have_attribute("aria-pressed", "true")
+            for tool, kind, x, y in [
+                ("ellipse", "矩形", 0.31, 0.10),
+                ("brush", "圆形", 0.27, 0.55),
+                ("brush", "画笔", 0.62, 0.57),
+                ("mask", "箭头", 0.73, 0.11),
+                ("rect", "文字", 0.65, 0.15),
+                ("text", "打码", 0.39, 0.3),
+            ]:
+                button = get(f"[data-tool={tool}]")
+                button.click()
+                transform(kind, x, y)
+                expect(button).to_have_attribute("aria-pressed", "true")
+                expect(get("#marks .mark")).to_have_count(8)
             drag(0.86, 0.1, 0.81, 0.09)
             assert float(ring.get_attribute("cx")) < 1500
             get("#resetPoint").click()

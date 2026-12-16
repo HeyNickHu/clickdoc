@@ -53,9 +53,13 @@ const labels = {
   rect: '矩形',
   text: '文字',
 };
+const overKey = navigator.platform.includes('Mac') ? 'Option' : 'Alt';
+const drawingTool = () => tool !== 'move' && tool !== 'crop';
+const toolTip = () => tools[tool] + (drawingTool() ? ' · 按住 ' + overKey + ' 叠画' : '');
 const list = $('#list'),
   surface = $('#surface'),
   picture = $('#picture'),
+  artwork = $('#artwork'),
   overlay = $('#overlay');
 const proof = $('#html').attachShadow({ mode: 'open' });
 const fields = { title: $('#name'), description: $('#desc'), window: $('#window') };
@@ -117,47 +121,31 @@ function release(img) {
   img.removeAttribute('aria-busy');
 }
 
-// Keep newly drawn shapes visible between pointerup and the PNG swap.
-// In particular, never uncover a new redaction, even in the thumbnail.
-function pendingLayer(img, s, editor, displayed) {
-  const pending = s.edits.marks.filter(
-    (m) => (editor || m.kind === 'mask') && !displayed.has(JSON.stringify(m)),
-  );
-  if (!pending.length) return null;
+// Cover new masks immediately, including in the thumbnail, until the PNG is ready.
+function pendingLayer(img, s, masks, displayed) {
+  if (masks.every((m) => displayed.has(JSON.stringify(m)))) return null;
   const [l, t, r, b] = bounds(s);
   const svg = document.createElementNS(overlay.namespaceURI, 'svg');
   svg.setAttribute('viewBox', [l, t, r - l, b - t].join(' '));
   svg.setAttribute('aria-hidden', 'true');
   svg.classList.add('pending-marks');
-  for (const mark of pending) {
-    if (mark.kind !== 'mask') drawMark(svg, mark, geometry[s.id].scale);
-  }
-  // Masks must stay above pending arrows and rectangles.
-  for (const mark of s.edits.marks) {
-    if (mark.kind === 'mask') drawMark(svg, mark, geometry[s.id].scale);
-  }
+  for (const mark of masks) drawMark(svg, mark, geometry[s.id].scale);
   img.after(svg);
   return svg;
 }
 
 function paint(img, s, number, mode) {
   const editor = mode === 'editor';
-  // Labels stay live on the canvas. Previews and exports still use Pillow.
-  if (editor) {
-    const marks = s.edits.marks.filter((m) => m.kind !== 'text');
-    s = { ...s, edits: { ...s.edits, marks } };
-  }
-  const edits = editor ? [s.edits.crop, s.edits.marks] : s.edits;
+  // Keep the bitmap stable while editing. Only redactions need to be baked
+  // into it. Thumbnails, document previews and exports still use Pillow.
+  const masks = s.edits.marks.filter((m) => m.kind === 'mask');
+  if (editor) s = { ...s, edits: { ...s.edits, marks: masks } };
+  const edits = editor ? [s.edits.crop, masks] : s.edits;
   const key = JSON.stringify([s.id, mode, editor ? null : [number, s.point], edits]);
   const previous = requests.get(img);
   if (previous?.key === key) return;
   const canCover = editor || mode === 'thumb';
-  const frameKey = JSON.stringify([
-    s.id,
-    mode,
-    s.edits.crop,
-    canCover ? null : s.edits.marks.filter((m) => m.kind === 'mask'),
-  ]);
+  const frameKey = JSON.stringify([s.id, mode, s.edits.crop, canCover ? null : masks]);
   const reuse = previous?.url && previous.frameKey === frameKey;
   if (reuse) {
     previous.controller.abort();
@@ -169,9 +157,9 @@ function paint(img, s, number, mode) {
     controller: new AbortController(),
     url: reuse ? previous.url : null,
     displayed: reuse ? previous.displayed : new Set(),
-    cover: reuse && canCover ? pendingLayer(img, s, editor, previous.displayed) : null,
+    cover: reuse && canCover ? pendingLayer(img, s, masks, previous.displayed) : null,
   };
-  const rendered = s.edits.marks.map((m) => JSON.stringify(m));
+  const rendered = masks.map((m) => JSON.stringify(m));
   requests.set(img, req);
   img.setAttribute('aria-busy', 'true');
   if (editor && !reuse) {
@@ -803,12 +791,22 @@ function startTransform(e, id, kind) {
     startBox = markBox(id);
   if (!startBox) return;
   e.preventDefault();
+  const editOnClick = kind === 'move' && tool === 'text' && original?.kind === 'text' && selected === id;
   selectMark(id);
   overlay.setPointerCapture(e.pointerId);
-  gesture = { kind, id, original, startBox, pointer: e.pointerId, x: e.clientX, y: e.clientY };
+  gesture = {
+    kind,
+    id,
+    original,
+    startBox,
+    editOnClick,
+    pointer: e.pointerId,
+    x: e.clientX,
+    y: e.clientY,
+  };
   if (id === RING && kind === 'resize') gesture.size = step().edits.ring;
 }
-function paintWithout(id) {
+function paintWithoutMask(id) {
   const s = step();
   const edits = { ...s.edits, marks: s.edits.marks.filter((_, i) => i !== id) };
   paint($('#base'), { ...s, edits }, index() + 1, 'editor');
@@ -863,9 +861,7 @@ function selectMark(id) {
   if (!writing) {
     const copy = navigator.platform.includes('Mac') ? '⌘D' : 'Ctrl+D';
     $('#tip').textContent =
-      id === null
-        ? tools[tool]
-        : '方向键微调 · ' + (id === RING ? '' : copy + ' 复制 · ') + 'Delete 删除';
+      id === null ? toolTip() : '方向键微调 · ' + (id === RING ? '' : copy + ' 复制 · ') + 'Delete 删除';
   }
   syncStyles();
   frame();
@@ -894,7 +890,7 @@ $('#toggleRing').onclick = () => {
   if (step().edits.ring) deleteMark(RING);
   else {
     change(() => (step().edits.ring = 100));
-    selectTool('move');
+    if (tool === 'crop') selectTool('move');
     selectMark(RING);
   }
 };
@@ -904,7 +900,8 @@ slider.oninput = () => {
   showSize(step().edits.ring);
   if (preview) scheduleDocument();
   else {
-    selectTool('move');
+    if (tool === 'crop') selectTool('move');
+    draw();
     selectMark(RING);
   }
 };
@@ -978,7 +975,8 @@ function positionInput() {
 }
 function beginText(point, id = null) {
   if (preview) togglePreview();
-  selectTool('text');
+  if (tool === 'crop') selectTool('text');
+  else clearGesture();
   const mark = step().edits.marks[id];
   writing = {
     points: point,
@@ -1001,7 +999,7 @@ function finishText(cancel = false) {
   writing = null;
   scheduleDraft();
   input.hidden = true;
-  $('#tip').textContent = tools[tool];
+  $('#tip').textContent = toolTip();
   if (
     cancel ||
     !text.trim() ||
@@ -1071,7 +1069,7 @@ function showLocation(el, [x, y, u, v], [l, t, r, b]) {
 function locateMark(id) {
   if (crop) return message('请先应用或取消裁剪');
   if (preview) togglePreview();
-  selectTool('move');
+  if (tool === 'crop') selectTool('move');
   selectMark(id);
   if (selection.hidden) return message('标注在裁剪范围外，可先还原裁剪');
   const view = surface.getBoundingClientRect();
@@ -1164,6 +1162,7 @@ function refresh() {
   if (preview) scheduleDocument(true);
   else {
     paint($('#base'), step(), index() + 1, 'editor');
+    renderArtwork();
     layout();
   }
 }
@@ -1181,6 +1180,7 @@ function layout() {
   picture.style.width = w * factor + 'px';
   picture.style.height = h * factor + 'px';
   overlay.setAttribute('viewBox', [l, t, w, h].join(' '));
+  artwork.setAttribute('viewBox', overlay.getAttribute('viewBox'));
   $('#percent').textContent = Math.round(factor * 100) + '%';
   $('#minus').disabled = factor <= 0.025;
   $('#plus').disabled = factor >= 4;
@@ -1327,6 +1327,15 @@ function drawRing() {
     n,
   );
 }
+// Every shape has a stable position in the stack, including during a drag.
+function renderArtwork() {
+  artwork.replaceChildren();
+  step().edits.marks.forEach((mark, i) => {
+    if (!hasStroke(mark.kind)) return;
+    const group = shape('g', { 'data-index': i }, undefined, artwork);
+    drawMark(group, mark, geometry[active].scale);
+  });
+}
 function draw() {
   if (!doc || preview) return;
   overlay.replaceChildren();
@@ -1335,14 +1344,18 @@ function draw() {
     if (gesture.draft.kind === 'text') {
       const label = textLayer.querySelector('[data-index="' + gesture.id + '"]');
       if (label) gesture.box = placeLabel(label, gesture.draft);
-    } else drawMark(overlay, gesture.draft, geometry[active].scale);
-  }
-  // Mask the DOM labels too, including when a mask itself is being dragged.
-  if (labelBoxes.size || gesture?.draft) {
-    for (const [i, m] of step().edits.marks.entries()) {
-      if (m.kind === 'mask' && (!gesture?.draft || i !== gesture.id))
-        drawMark(overlay, m, geometry[active].scale);
+    } else if (gesture.draft.kind === 'mask') {
+      drawMark(overlay, gesture.draft, geometry[active].scale);
+    } else {
+      const group = artwork.querySelector('[data-index="' + gesture.id + '"]');
+      group.replaceChildren();
+      drawMark(group, gesture.draft, geometry[active].scale);
     }
+  }
+  // Keep masks above both live layers, including when a mask is being dragged.
+  for (const [i, m] of step().edits.marks.entries()) {
+    if (m.kind === 'mask' && (!gesture?.draft || i !== gesture.id))
+      drawMark(overlay, m, geometry[active].scale);
   }
   drawRing();
   frame();
@@ -1487,13 +1500,13 @@ function drawMark(parent, mark, scale, color = mark.color || red) {
 }
 function clearGesture() {
   selected = hovered = null;
-  if (!writing) $('#tip').textContent = tools[tool];
+  if (!writing) $('#tip').textContent = toolTip();
   syncStyles();
   selection.hidden = true;
-  clearTimeout(gesture?.hold);
   if (gesture?.draft && !preview) {
     if (gesture.draft.kind === 'text') renderLabels();
-    else paint($('#base'), step(), index() + 1, 'editor');
+    else if (gesture.draft.kind === 'mask') paint($('#base'), step(), index() + 1, 'editor');
+    else renderArtwork();
   }
   if (gesture?.kind === 'resize' && gesture.id === RING) showSize(step().edits.ring);
   gesture = null;
@@ -1503,17 +1516,12 @@ function clearGesture() {
 }
 function selectTool(name) {
   tool = name;
+  overlay.classList.remove('over-mark', 'draw-over');
   overlay.dataset.mode = tool;
   $$('[data-tool]').forEach((el) => el.setAttribute('aria-pressed', el.dataset.tool === tool));
   clearGesture();
 }
-$$('[data-tool]').forEach(
-  (el) =>
-    (el.onclick = () => {
-      selectTool(el.dataset.tool);
-      overlay.classList.remove('over-mark');
-    }),
-);
+$$('[data-tool]').forEach((el) => (el.onclick = () => selectTool(el.dataset.tool)));
 // Keep names stable across deletions and history changes, independently per screenshot and tool.
 const lastMarkNumber = new Map();
 function addMark(mark) {
@@ -1527,21 +1535,22 @@ function addMark(mark) {
   change(() => step().edits.marks.push(mark));
   selectMark(step().edits.marks.length - 1);
 }
-// Drawing tools can start new shapes over older ones. Use the selection
-// tool, grab a just-created mark, or hold the pointer still before dragging.
-function canGrab(id) {
-  if (id === null || tool === 'crop') return false;
-  if (tool === 'move') return true;
-  if (id === RING) return false;
-  const kind = step().edits.marks[id].kind;
-  if (tool === 'text') return kind === 'text';
-  return tool !== 'brush' && (kind === tool || id === selected);
+// Choose the gesture once at pointerdown. Releasing Option/Alt partway
+// through a stroke must not turn it into a move.
+function drawOver(e) {
+  return drawingTool() && e.altKey && !writing;
 }
+function updateDrawOver(e) {
+  overlay.classList.toggle('draw-over', drawOver(e));
+}
+window.addEventListener('keydown', updateDrawOver);
+window.addEventListener('keyup', updateDrawOver);
+window.addEventListener('blur', () => overlay.classList.remove('draw-over'));
 overlay.onpointerdown = (e) => {
   if (e.button !== 0 || gesture || busy || writing || !e.isPrimary) return;
   const p = locationOf(e);
-  const hit = tool === 'crop' ? null : hitMark(p);
-  if (canGrab(hit)) {
+  const hit = tool === 'crop' || drawOver(e) ? null : hitMark(p);
+  if (hit !== null) {
     startTransform(e, hit, 'move');
     return;
   }
@@ -1566,26 +1575,17 @@ overlay.onpointerdown = (e) => {
     y: e.clientY,
   };
   if (tool === 'brush') gesture.points = p.slice();
-  if (hit !== null) {
-    const g = gesture;
-    g.hold = setTimeout(() => {
-      if (gesture !== g) return;
-      startTransform(e, hit, 'move');
-      draw();
-    }, 330);
-  }
   draw();
 };
 function updateDrag(e) {
   const dx = e.clientX - gesture.x,
     dy = e.clientY - gesture.y;
   const distance = Math.hypot(dx, dy);
-  if (distance >= 4) clearTimeout(gesture.hold);
   if (gesture.kind === 'move' || gesture.kind === 'resize') {
     if (!gesture.moved && distance < 4) return;
     const f = factor();
     if (gesture.id !== RING) {
-      if (!gesture.moved && gesture.original.kind !== 'text') paintWithout(gesture.id);
+      if (!gesture.moved && gesture.original.kind === 'mask') paintWithoutMask(gesture.id);
       transformMark(gesture, Math.round(dx / f), Math.round(dy / f));
     } else if (gesture.kind === 'resize') {
       const delta = (dx + dy) / 2 / f / geometry[active].scale;
@@ -1624,8 +1624,9 @@ function updateDrag(e) {
 overlay.onpointermove = (e) => {
   if (!gesture) {
     if (crop || writing || tool === 'crop') return;
+    updateDrawOver(e);
     const hit = hitMark(locationOf(e));
-    overlay.classList.toggle('over-mark', canGrab(hit));
+    overlay.classList.toggle('over-mark', hit !== null);
     // Keep the button reachable across the gap from a shape to its corner.
     if (hit === null && !selection.hidden) {
       const b = selection.getBoundingClientRect();
@@ -1655,7 +1656,7 @@ picture.onpointerleave = () => {
 };
 overlay.onpointercancel = () => clearGesture();
 overlay.ondblclick = (e) => {
-  if (tool !== 'move' || writing || busy) return;
+  if (tool === 'crop' || drawOver(e) || writing || busy) return;
   const hit = hitMark(locationOf(e));
   const m = step().edits.marks[hit];
   if (m?.kind === 'text') beginText(m.points, hit);
@@ -1663,14 +1664,13 @@ overlay.ondblclick = (e) => {
 overlay.onpointerup = (e) => {
   if (gesture?.pointer !== e.pointerId) return;
   updateDrag(e);
-  const { kind, start, end, point, size, id, draft, original, points } = gesture;
-  clearTimeout(gesture.hold);
+  const { kind, start, end, point, size, id, draft, original, points, editOnClick } = gesture;
   gesture = null;
   if (kind === 'move' || kind === 'resize') {
     if (id !== RING) {
       if (draft && JSON.stringify(draft) !== JSON.stringify(original))
         change(() => (step().edits.marks[id] = draft));
-      else if (!draft && kind === 'move' && original.kind === 'text' && tool === 'text') {
+      else if (!draft && editOnClick) {
         beginText(original.points, id);
         return;
       } else if (draft) refresh();
