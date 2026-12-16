@@ -298,7 +298,9 @@ draftStatus.onclick = () => {
   saveDraft();
 };
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden && draftTimer) saveDraft();
+  if (!document.hidden) return;
+  interruptGesture();
+  if (draftTimer) saveDraft();
 });
 window.addEventListener('pagehide', () => {
   if (draftTimer) saveDraft();
@@ -910,7 +912,7 @@ slider.onchange = () => {
   renderList();
 };
 $('#resizeMark').onpointerdown = (e) => {
-  if (e.button !== 0 || busy || gesture) return;
+  if (e.button !== 0 || busy || gesture || !e.isPrimary) return;
   startTransform(e, hovered ?? selected, 'resize');
 };
 
@@ -1498,18 +1500,26 @@ function drawMark(parent, mark, scale, color = mark.color || red) {
     );
   }
 }
+function detachGesture() {
+  const current = gesture;
+  // Clear first so a resulting lostpointercapture cannot finish the same edit twice.
+  gesture = null;
+  if (current && overlay.hasPointerCapture(current.pointer))
+    overlay.releasePointerCapture(current.pointer);
+  return current;
+}
 function clearGesture() {
+  const cancelled = detachGesture();
   selected = hovered = null;
   if (!writing) $('#tip').textContent = toolTip();
   syncStyles();
   selection.hidden = true;
-  if (gesture?.draft && !preview) {
-    if (gesture.draft.kind === 'text') renderLabels();
-    else if (gesture.draft.kind === 'mask') paint($('#base'), step(), index() + 1, 'editor');
+  if (cancelled?.draft && !preview) {
+    if (cancelled.draft.kind === 'text') renderLabels();
+    else if (cancelled.draft.kind === 'mask') paint($('#base'), step(), index() + 1, 'editor');
     else renderArtwork();
   }
-  if (gesture?.kind === 'resize' && gesture.id === RING) showSize(step().edits.ring);
-  gesture = null;
+  if (cancelled?.kind === 'resize' && cancelled.id === RING) showSize(step().edits.ring);
   crop = null;
   $('#cropBar').hidden = true;
   draw();
@@ -1545,7 +1555,10 @@ function updateDrawOver(e) {
 }
 window.addEventListener('keydown', updateDrawOver);
 window.addEventListener('keyup', updateDrawOver);
-window.addEventListener('blur', () => overlay.classList.remove('draw-over'));
+window.addEventListener('blur', () => {
+  overlay.classList.remove('draw-over');
+  interruptGesture();
+});
 overlay.onpointerdown = (e) => {
   if (e.button !== 0 || gesture || busy || writing || !e.isPrimary) return;
   const p = locationOf(e);
@@ -1645,6 +1658,7 @@ overlay.onpointermove = (e) => {
     return;
   }
   if (gesture.pointer !== e.pointerId) return;
+  if (e.pointerType === 'mouse' && !(e.buttons & 1)) return interruptGesture();
   updateDrag(e);
   draw();
 };
@@ -1654,23 +1668,57 @@ picture.onpointerleave = () => {
     frame();
   }
 };
-overlay.onpointercancel = () => clearGesture();
+// The handle and the SVG receiving capture are siblings. A release can reach
+// either one, or another element entirely if the browser drops capture.
+window.addEventListener(
+  'pointerup',
+  (e) => {
+    if (gesture?.pointer === e.pointerId) finishGesture(e);
+  },
+  true,
+);
+window.addEventListener(
+  'pointercancel',
+  (e) => {
+    if (gesture?.pointer === e.pointerId) interruptGesture();
+  },
+  true,
+);
+overlay.onlostpointercapture = (e) => {
+  if (e.target === overlay && gesture?.pointer === e.pointerId) interruptGesture();
+};
+window.addEventListener(
+  'pointerdown',
+  (e) => {
+    // If the release was missed entirely, the next press ends the stale drag.
+    if (e.button !== 0 || gesture?.pointer !== e.pointerId) return;
+    interruptGesture();
+    e.preventDefault();
+    e.stopPropagation();
+  },
+  true,
+);
 overlay.ondblclick = (e) => {
   if (tool === 'crop' || drawOver(e) || writing || busy) return;
   const hit = hitMark(locationOf(e));
   const m = step().edits.marks[hit];
   if (m?.kind === 'text') beginText(m.points, hit);
 };
-overlay.onpointerup = (e) => {
-  if (gesture?.pointer !== e.pointerId) return;
-  updateDrag(e);
-  const { kind, start, end, point, size, id, draft, original, points, editOnClick } = gesture;
-  gesture = null;
+function interruptGesture() {
+  if (!gesture) return;
+  // An interruption has no reliable end coordinates. Keep the last displayed
+  // transform, but don't create a new annotation from an unfinished stroke.
+  if (gesture.kind === 'resize' || gesture.kind === 'move') finishGesture();
+  else clearGesture();
+}
+function finishGesture(e) {
+  if (e) updateDrag(e);
+  const { kind, start, end, point, size, id, draft, original, points, editOnClick } = detachGesture();
   if (kind === 'move' || kind === 'resize') {
     if (id !== RING) {
       if (draft && JSON.stringify(draft) !== JSON.stringify(original))
         change(() => (step().edits.marks[id] = draft));
-      else if (!draft && editOnClick) {
+      else if (e && !draft && editOnClick) {
         beginText(original.points, id);
         return;
       } else if (draft) refresh();
@@ -1707,7 +1755,7 @@ overlay.onpointerup = (e) => {
     return message(tools[tool]);
   }
   addMark({ kind, ...drawingStyle(kind), points: kind === 'arrow' ? [...start, ...end] : rect });
-};
+}
 $('#applyCrop').onclick = () => {
   const [l, t, r, b] = crop;
   const recenter = !contains(crop, step().point);

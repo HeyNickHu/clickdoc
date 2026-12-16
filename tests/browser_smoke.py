@@ -92,6 +92,51 @@ def run(root, browser):
                 get("#undo").click()
                 ready()
 
+        def interrupted_resize(reason):
+            overlay = get("#overlay")
+            rect = get("#artwork rect")
+            original = rect.get_attribute("width")
+            hover(0.8, 0.77)
+            corner = get("#resizeMark").bounding_box()
+            x, y = corner["x"] + 7, corner["y"] + 7
+            overlay.evaluate("""el => el.addEventListener('gotpointercapture',
+                e => el.dataset.pointer = e.pointerId, {once:true})""")
+            page.mouse.move(x, y)
+            page.mouse.down()
+            page.mouse.move(x + 22, y + 18, steps=4)
+            pointer = int(overlay.get_attribute("data-pointer"))
+            final = rect.get_attribute("width")
+            assert int(final) > int(original)
+            if reason == "lost":
+                # The release now lands on the moving handle, a sibling of the SVG.
+                overlay.evaluate("(el, id) => el.releasePointerCapture(id)", pointer)
+            elif reason == "blur":
+                page.evaluate("window.dispatchEvent(new Event('blur'))")
+            elif reason == "escape":
+                page.keyboard.press("Escape")
+            else:
+                # Simulate a missed release followed by a hover or a second press.
+                overlay.dispatch_event(
+                    reason,
+                    {
+                        "pointerId": pointer,
+                        "pointerType": "mouse",
+                        "isPrimary": True,
+                        "button": 0,
+                        "buttons": 1 if reason == "pointerdown" else 0,
+                        "clientX": x - 100,
+                        "clientY": y - 80,
+                    },
+                )
+            if reason != "lost":
+                page.mouse.move(x - 50, y - 40)
+            page.mouse.up()
+            hover(0.5, 0.5)
+            if reason != "escape":
+                assert rect.get_attribute("width") == final, reason
+                get("#undo").click()
+            assert rect.get_attribute("width") == original, reason
+
         try:
             # Simulate the old process serving a new script from disk.
             def legacy_data(route):
@@ -221,6 +266,8 @@ def run(root, browser):
             expect(base).to_have_attribute("src", initial_src)
             get("#undo").click()
             page.set_viewport_size({"width": 1440, "height": 890})
+            for reason in ("lost", "blur", "pointermove", "pointerdown", "escape"):
+                interrupted_resize(reason)
             # Select an existing rectangle with the ellipse tool. Its styles
             # should be shown without changing the next ellipse's defaults.
             ellipse = get("[data-tool=ellipse]")
