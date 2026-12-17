@@ -7,6 +7,11 @@ on:
   pull_request:
   workflow_dispatch:
   workflow_call:
+    inputs:
+      community_version:
+        description: Build and verify a community DMG on the same Mac after the tests
+        type: string
+        default: ''
 
 permissions:
   contents: read
@@ -30,8 +35,11 @@ jobs:
 
   macos:
     runs-on: macos-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - name: Test Python 3.10
         uses: ./.github/actions/unit
         with:
@@ -41,6 +49,28 @@ jobs:
         uses: ./.github/actions/unit
         with:
           python: '3.13'
+      - name: Build and test the community DMG
+        if: inputs.community_version != ''
+        run: |
+          # Hosted Python extensions can embed paths to the runner's tool cache.
+          # Use a separate relocatable interpreter for the bundle.
+          python -m pip install uv==0.11.11
+          uv venv --managed-python --python cpython@3.11.15 .venv
+          export PYTHON="$PWD/.venv/bin/python"
+          uv pip install --python "$PYTHON" -r packaging/macos/requirements.txt .
+          bash packaging/macos/build.sh --community
+          "$PYTHON" packaging/macos/check_dmg.py --channel community dist/community/*.dmg
+          (cd dist/community && shasum -a 256 -c *.dmg.sha256)
+      - uses: actions/upload-artifact@v4
+        if: inputs.community_version != ''
+        with:
+          name: community-macos-${{ inputs.community_version }}
+          path: |
+            dist/community/*.dmg
+            dist/community/*.dmg.sha256
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
 
   browser:
     runs-on: ubuntu-latest

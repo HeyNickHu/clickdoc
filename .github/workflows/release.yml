@@ -47,6 +47,8 @@ jobs:
   regression:
     needs: validate
     uses: ./.github/workflows/ci.yml
+    with:
+      community_version: ${{ needs.validate.outputs.version }}
 
   packages:
     needs: [validate, regression]
@@ -76,36 +78,9 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-  macos:
-    needs: [validate, regression]
-    runs-on: macos-latest
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.11'
-      - run: python -m pip install -r packaging/macos/requirements.txt .
-      - name: Build and test the community DMG
-        run: |
-          PYTHON=python bash packaging/macos/build.sh --community
-          python packaging/macos/check_dmg.py --channel community dist/community/*.dmg
-          (cd dist/community && shasum -a 256 -c *.dmg.sha256)
-      - uses: actions/upload-artifact@v4
-        with:
-          name: community-macos-${{ needs.validate.outputs.version }}
-          path: |
-            dist/community/*.dmg
-            dist/community/*.dmg.sha256
-          if-no-files-found: error
-          compression-level: 0
-          retention-days: 7
-
   draft:
     if: github.event_name == 'workflow_dispatch' && inputs.draft && github.ref_type == 'tag'
-    needs: [validate, packages, macos]
+    needs: [validate, packages, regression]
     runs-on: ubuntu-latest
     environment: release
     permissions:

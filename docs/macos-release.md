@@ -78,7 +78,7 @@ version=$("$PYTHON" packaging/version.py)
 ### GitHub Actions
 
 - CI 在 macOS、Windows、Ubuntu 上运行 Python 3.10 和 3.13 测试。macOS 上两个 Python 版本的测试共用一台运行器，分别安装依赖并执行完整测试。Ubuntu 另跑 Chromium、构建和隐私检查。
-- 推送 `v*` 标签时只触发一次发布流程，由它调用完整 CI。推送标签或手动运行 **Prepare release** 会核对版本，并运行 CI、构建 Python 分发包、计算 SHA-256 和验证社区版 DMG。工作流在 Actions 中暂存社区版 DMG 和校验文件 7 天。普通分支可用于手动预检。
+- 推送 `v*` 标签或手动运行 **Prepare release** 时，发布流程核对版本并调用一次完整 CI。通过 macOS 测试后，在同一台 Mac 上使用 uv 管理的独立 CPython 3.11.15 构建并验证社区版 DMG。全部回归检查通过后再构建 Python 分发包并计算 SHA-256。工作流在 Actions 中暂存社区版 DMG 和校验文件 7 天。普通分支可用于手动预检。
 - `project.version` 使用 `X.Y.ZrcN` 或 `X.Y.Z`，标签前加 `v`。每次构建递增 `tool.clickdoc.build`。稳定版发布前同步检查首页、更新日志、版本及变更范围。
 - 维护者可在仓库设置中为 `release` 环境配置审核人和受保护的版本标签。仅手动选择匹配的正式标签并开启 `draft` 时，工作流才会申请写入权限并生成含 Python 包、社区版 DMG 和校验文件的 GitHub 草稿。候选版本、分支和普通标签推送不能创建草稿。
 - Apple 公证版在持有发行证书的 Mac 上使用 `--release` 单独构建。用 `check_dmg.py --channel release` 校验后，使用 `dist/release/` 中匹配版本的 DMG 和校验文件替换草稿内的社区版，并相应更新发布说明。最后由维护者核对并决定是否公开。不要上传 `dist/local/` 或 `dist/testing/`。
