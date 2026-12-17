@@ -42,6 +42,16 @@ def test_private_files_do_not_ship(name, content):
     assert not check("docs/editor.png", b"example")
 
 
+@pytest.mark.parametrize("library", ["PIL/_imagingtk.so", "pypdfium2_raw/libpdfium.dylib"])
+def test_native_libraries_must_not_ship_debug_paths(library):
+    check = run_path(str(ROOT / "packaging/audit.py"))["check"]
+    name = "Contents/Frameworks/" + library
+    for user in (b"runner", b"upstream"):
+        debug_path = b"/" + b"Users/" + user + b"/work/project/src/"
+        assert check(name, b"\x00" + debug_path, app=True) == "user directory"
+    assert not check(name, b"\x00/usr/lib/libSystem.B.dylib", app=True)
+
+
 @pytest.mark.parametrize(
     ("channel", "folder"),
     [

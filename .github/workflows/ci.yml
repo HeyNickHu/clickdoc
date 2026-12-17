@@ -1,6 +1,9 @@
 name: CI
 on:
   push:
+    # Prepare release already calls this workflow for version tags.
+    branches: ["**"]
+    tags-ignore: ['v*']
   pull_request:
   workflow_dispatch:
   workflow_call:
@@ -16,17 +19,28 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-latest, windows-latest, ubuntu-latest]
+        os: [windows-latest, ubuntu-latest]
         python: ['3.10', '3.13']
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: ./.github/actions/unit
         with:
-          python-version: ${{ matrix.python }}
-      - run: python -m pip install ".[test]"
-      - run: clickdoc record --help
-      - run: python -m pytest -q
+          python: ${{ matrix.python }}
+
+  macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test Python 3.10
+        uses: ./.github/actions/unit
+        with:
+          python: '3.10'
+      - name: Test Python 3.13
+        if: ${{ !cancelled() }}
+        uses: ./.github/actions/unit
+        with:
+          python: '3.13'
 
   browser:
     runs-on: ubuntu-latest

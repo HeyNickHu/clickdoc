@@ -50,7 +50,9 @@ exe = EXE(
     codesign_identity=identity,
     argv_emulation=False,
 )
-coll = COLLECT(exe, a.binaries, a.datas, name="clickdoc")
+# On macOS PyInstaller runs strip -S before signing. Pillow and PDFium wheels
+# otherwise carry debug paths from the same home used by GitHub-hosted builds.
+coll = COLLECT(exe, a.binaries, a.datas, name="clickdoc", strip=True)
 app = BUNDLE(
     coll,
     name="ClickDoc.app",

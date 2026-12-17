@@ -1,0 +1,17 @@
+name: Test ClickDoc on one Python version
+description: Install the package, exercise the CLI and run the unit suite
+inputs:
+  python:
+    description: Python version
+    required: true
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-python@v5
+      with:
+        python-version: ${{ inputs.python }}
+    - shell: bash
+      run: |
+        python -m pip install ".[test]"
+        clickdoc record --help
+        python -m pytest -q

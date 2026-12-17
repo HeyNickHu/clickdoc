@@ -76,12 +76,7 @@ def check(name, data, *, app=False):
         return "unreviewed media"
     if PRIVATE.search(data):
         return "possible credential"
-    # Prebuilt third-party Mach-O libraries may contain upstream CI/debug paths.
-    # Still reject this builder's home directory anywhere in the application.
-    vendor = (
-        app and name.startswith("Contents/Frameworks/") and path.suffix in {".so", ".dylib"}
-    )
-    if (not vendor and HOME.search(data)) or str(Path.home()).encode() + b"/" in data:
+    if HOME.search(data) or str(Path.home()).encode() + b"/" in data:
         return "user directory"
     return None
 
