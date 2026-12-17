@@ -4,7 +4,7 @@
 
 ## macOS 桌面应用
 
-Apple 芯片 Mac（macOS 13+）可直接[下载社区版 DMG](https://github.com/HeyNickHu/clickdoc/releases/download/v0.5.1/clickdoc-0.5.1-macos-arm64.dmg)。安装包内置 Python，使用临时签名，未经 Apple 公证。详见[图文安装教程](../README.md#安装-mac-版)。在同一台 Mac 长期自行构建时，也可选用[固定本机签名](#在-mac-上构建本机试用版)。
+Apple 芯片 Mac（macOS 13+）可直接[下载社区版 DMG](https://github.com/HeyNickHu/clickdoc/releases/download/v0.5.2/clickdoc-0.5.2-macos-arm64.dmg)。安装包内置 Python，使用临时签名，未经 Apple 公证。详见[图文安装教程](../README.md#安装-mac-版)。在同一台 Mac 长期自行构建时，也可选用[固定本机签名](#在-mac-上构建本机试用版)。
 
 1. 将 `ClickDoc.app` 拖入「应用程序」并从该文件夹启动。「我的项目」会在 ClickDoc 自己的窗口打开。项目库、编辑器、预览和导出都在应用内完成，无需打开终端或浏览器。
 2. 首次点击「新建录制」会弹出窗口。若缺少权限，点「前往设置」为 **ClickDoc** 开启「辅助功能」和「屏幕录制」。返回窗口会自动检查，也可点「重新检查」。若权限仍未生效，从菜单栏的靶心图标选择「重新启动」。未授权也能编辑已有项目。

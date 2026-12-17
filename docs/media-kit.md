@@ -12,7 +12,7 @@
 | 应用图标 · App icon | [PNG](../src/clickdoc/reviewer/app.png) |
 | 30 秒中英字幕演示 · 30-second demo | [MP4](https://raw.githubusercontent.com/HeyNickHu/clickdoc/main/docs/clickdoc-demo.mp4) · [GIF](walkthrough.gif) |
 | 编辑器 · Editor | [浅色 Light](editor.png) · [深色 Dark](editor-dark.png) · [PDF 预览 Preview](pdf-preview.png) |
-| 导出样例 · Sample guide in Chinese | [PDF](https://github.com/HeyNickHu/clickdoc/releases/download/v0.5.1/clickdoc-example.pdf) · [HTML](https://github.com/HeyNickHu/clickdoc/releases/download/v0.5.1/clickdoc-example.html) · [Markdown + images](https://github.com/HeyNickHu/clickdoc/releases/download/v0.5.1/clickdoc-example-markdown.zip) |
+| 导出样例 · Sample guide in Chinese | [PDF](https://github.com/HeyNickHu/clickdoc/releases/download/v0.5.2/clickdoc-example.pdf) · [HTML](https://github.com/HeyNickHu/clickdoc/releases/download/v0.5.2/clickdoc-example.html) · [Markdown + images](https://github.com/HeyNickHu/clickdoc/releases/download/v0.5.2/clickdoc-example-markdown.zip) |
 
 ## 中文介绍
 
